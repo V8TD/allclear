@@ -62,11 +62,12 @@
     <string name="day_length">Долгота дня</string>
     <string name="wind_gusts">Порывы</string>
     <string name="day_length_format">%1$d ч %2$d мин</string>
-    <!-- Краткие названия погоды (строки прогноза) -->
+    <!-- Краткие названия погоды (колонки прогноза, без многоточий) -->
     <string name="cond_clear">Ясно</string>
     <string name="cond_fair">Малооблачно</string>
     <string name="cond_cloudy">Облачно</string>
-    <string name="cond_partly">Переменная облачность</string>
+    <!-- Короткая форма переменной облачности: помещается в колонку целиком -->
+    <string name="cond_partly">Переменно</string>
     <string name="cond_overcast">Пасмурно</string>
     <string name="cond_thunder">Гроза</string>
     <string name="cond_sleet">Мокрый снег</string>
