@@ -8,49 +8,52 @@ import java.util.TimeZone
 /**
  * Провайдер Open-Meteo (основной, без ключа).
  * Атрибуция: CC BY 4.0 — обязательна в экране «О приложении».
- * Документация: https://open-meteo.com/en/docs
  *
- * Ежедневный прогноз — 16 дней (максимум API).
- * Почасовой отрезаем сами: 24 часа от текущего (параметр forecast_hours
- * НЕ используем вместе с forecast_days — комбинация оказалась ненадёжной).
- * Парсинг дат — проверенный SimpleDateFormat (java.time-вариант откатан).
- * Время в ответе локальное без зоны: парсим как UTC и вычитаем utc_offset_seconds.
- * Ледяной дождь (66/67) -> код 10.
- *
- * lastDebugError — временная диагностика: причина пустого ответа видна в тосте.
+ * Длинный прогноз: сначала пробуем 16 дней; если API отказывает —
+ * автоматически повторяем запрос на 7 дней (проверенный вариант).
+ * Пустого ответа из-за длины прогноза больше не будет.
+ * Парсинг дат — SimpleDateFormat (проверенный).
+ * lastDebugError — полная причина последнего отказа (видна внизу экрана).
  */
 class OpenMeteoProvider : BaseWeatherProvider() {
 
     override val name: String = "Open-Meteo"
 
     companion object {
-        private const val FORECAST_DAYS = 16
-        /** Причина последнего пустого ответа (для диагностического тоста). */
+        private const val DAYS_LONG = 16
+        private const val DAYS_SAFE = 7
         @Volatile var lastDebugError: String? = null
     }
 
     override suspend fun getWeather(lat: Double, lon: Double): WeatherData? {
-        val url = buildUrl(roundCoord(lat), roundCoord(lon))
-        val json = fetchJson(url)
-        if (json == null) {
-            lastDebugError = "сеть/HTTP: ответ пуст"
-            return null
+        val la = roundCoord(lat)
+        val lo = roundCoord(lon)
+        val errors = StringBuilder()
+
+        for (days in intArrayOf(DAYS_LONG, DAYS_SAFE)) {
+            val json = fetchJson(buildUrl(la, lo, days))
+            if (json == null) {
+                errors.append("[$days д: сеть/HTTP пуст] ")
+                continue
+            }
+            if (json.optBoolean("error", false)) {
+                errors.append("[$days д: API ").append(json.optString("reason", "error")).append("] ")
+                continue
+            }
+            try {
+                val data = parseResponse(json)
+                lastDebugError = if (days == DAYS_LONG) null else errors.toString().trim()
+                return data
+            } catch (e: Exception) {
+                errors.append("[$days д: разбор ").append(e.javaClass.simpleName)
+                    .append(" ").append(e.message ?: "").append("] ")
+            }
         }
-        if (json.optBoolean("error", false)) {
-            lastDebugError = "API: " + json.optString("reason", "error")
-            return null
-        }
-        return try {
-            val data = parseResponse(json)
-            lastDebugError = null
-            data
-        } catch (e: Exception) {
-            lastDebugError = "разбор: " + e.javaClass.simpleName + " " + (e.message ?: "")
-            null
-        }
+        lastDebugError = errors.toString().trim().ifEmpty { "неизвестная ошибка" }
+        return null
     }
 
-    private fun buildUrl(lat: Double, lon: Double): String {
+    private fun buildUrl(lat: Double, lon: Double, days: Int): String {
         return "https://api.open-meteo.com/v1/forecast?" +
             "latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,relative_humidity_2m,apparent_temperature," +
@@ -61,7 +64,7 @@ class OpenMeteoProvider : BaseWeatherProvider() {
             "&daily=weather_code,temperature_2m_max,temperature_2m_min," +
             "precipitation_probability_max,sunrise,sunset,uv_index_max" +
             "&timezone=auto" +
-            "&forecast_days=$FORECAST_DAYS" +
+            "&forecast_days=$days" +
             "&wind_speed_unit=ms&precipitation_unit=mm"
     }
 
@@ -70,8 +73,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val hourly = json.getJSONObject("hourly")
         val daily = json.getJSONObject("daily")
 
-        // Смещение часового пояса локации (секунды). Все строки времени в ответе —
-        // локальные для этой локации, поэтому парсим их как UTC и вычитаем смещение.
         val offsetMs = json.optInt("utc_offset_seconds", 0) * 1000L
 
         val wmoCode = current.getInt("weather_code")
@@ -85,7 +86,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val hourlyDew = hourly.optJSONArray("dew_point_2m")
         val hourlyIsDay = hourly.optJSONArray("is_day")
 
-        // Индекс текущего часа в почасовом массиве
         val nowMs = System.currentTimeMillis()
         var currentHourIndex = 0
         for (i in 0 until hourlyTimes.length()) {
@@ -93,7 +93,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
             if (t <= nowMs) currentHourIndex = i else break
         }
 
-        // Видимость: метры -> км
         val visibility = hourlyVis?.optDouble(currentHourIndex, Double.NaN)?.let {
             if (it.isNaN()) null else it / 1000.0
         }
@@ -112,7 +111,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val sunset = if (sunsetArr != null && sunsetArr.length() > 0 && !sunsetArr.isNull(0))
             parseLocalIso(sunsetArr.getString(0), offsetMs) else 0L
 
-        // Почасовой прогноз: 24 часа начиная с ТЕКУЩЕГО часа включительно
         val hourlyList = mutableListOf<HourlyForecast>()
         for (i in currentHourIndex until hourlyTimes.length()) {
             if (hourlyList.size >= 24) break
@@ -128,7 +126,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
             )
         }
 
-        // Дневной прогноз: все запрошенные дни (16)
         val dailyDates = daily.getJSONArray("time")
         val dailyMax = daily.getJSONArray("temperature_2m_max")
         val dailyMin = daily.getJSONArray("temperature_2m_min")
@@ -172,7 +169,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         )
     }
 
-    /** WMO -> Yahoo/Chronus (0-47). */
     private fun mapWmoToYahoo(wmo: Int, isDay: Boolean): Int = when (wmo) {
         0 -> if (isDay) 32 else 31
         1 -> if (isDay) 34 else 33
@@ -183,14 +179,14 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         56, 57 -> 8
         61 -> 11
         63, 65 -> 12
-        66, 67 -> 10               // Ледяной дождь
+        66, 67 -> 10
         71 -> 14
         73, 75 -> 16
         77 -> 13
         80, 81, 82 -> 11
         85, 86 -> 14
         95, 96, 97, 99 -> 4
-        else -> 3200               // «Нет данных» в формате Chronus
+        else -> 3200
     }
 
     private fun wmoToDescription(wmo: Int): String = when (wmo) {
@@ -221,11 +217,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         else -> "Нет данных"
     }
 
-    /**
-     * "2026-11-26T14:00" — локальное время локации без указания зоны.
-     * Парсим как UTC и вычитаем utc_offset -> настоящий Unix ms.
-     * Терпит секунды и миллисекунды в строке.
-     */
     private fun parseLocalIso(iso: String, offsetMs: Long): Long {
         if (iso.isBlank()) return 0L
         return try {
@@ -239,7 +230,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         }
     }
 
-    /** "2026-11-26" -> начало локального дня локации в Unix ms. */
     private fun parseLocalDate(date: String, offsetMs: Long): Long {
         return try {
             val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
