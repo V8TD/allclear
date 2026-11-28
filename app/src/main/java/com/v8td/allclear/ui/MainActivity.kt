@@ -13,7 +13,6 @@ import androidx.viewpager2.widget.ViewPager2
 import com.v8td.allclear.R
 import com.v8td.allclear.data.City
 import com.v8td.allclear.data.CityStore
-import com.v8td.allclear.data.OpenMeteoProvider
 import com.v8td.allclear.data.WeatherRepository
 import com.v8td.allclear.databinding.ActivityMainBinding
 import com.v8td.allclear.util.AppSettings
@@ -25,10 +24,9 @@ import kotlinx.coroutines.launch
 /**
  * Главный экран: страницы городов (свайп), потянуть-обновить, живая сцена.
  *
- * У внутреннего RecyclerView ViewPager2 выключены анимации изменений —
- * иначе при обновлении данных видны две копии страницы («призраки»).
- * Статус «данные устарели» берётся из результата запроса (WeatherResult).
- * При пустом ответе тост показывает причину (временная диагностика).
+ * У внутреннего RecyclerView ViewPager2 выключены анимации изменений.
+ * Полная причина отсутствия данных показывается ВНИЗУ страницы (многострочно),
+ * тост — короткий (HyperOS обрезает длинные тосты в одну строку).
  */
 class MainActivity : AppCompatActivity() {
 
@@ -103,7 +101,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // KEEP: при старте таймер фонового обновления не сдвигается.
         WorkScheduler.schedule(this)
 
         lifecycleScope.launch {
@@ -156,7 +153,6 @@ class MainActivity : AppCompatActivity() {
         binding.emptyHint.visibility = View.VISIBLE
     }
 
-    /** Загрузка погоды для страницы. */
     private fun loadWeatherForPage(position: Int, force: Boolean = false) {
         val city = adapter.getCity(position) ?: return
         val existing = loadJobs[city.id]
@@ -170,13 +166,10 @@ class MainActivity : AppCompatActivity() {
                 adapter.updateWeather(city.id, result.data)
                 if (position == binding.cityPager.currentItem) {
                     binding.pullRefresh.finishRefresh()
+                    // Полная причина — внизу страницы; тост короткий.
+                    adapter.setDiagnostic(result.error)
                     if (result.data == null) {
-                        // Временная диагностика: показываем причину пустого ответа.
-                        val debug = OpenMeteoProvider.lastDebugError
-                        val text = getString(R.string.network_error) +
-                            (result.error?.let { ": $it" } ?: "") +
-                            (debug?.let { " [$it]" } ?: "")
-                        Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@MainActivity, R.string.network_error, Toast.LENGTH_SHORT).show()
                     } else if (result.isStale) {
                         Toast.makeText(this@MainActivity, R.string.stale_data_notice, Toast.LENGTH_SHORT).show()
                     }
