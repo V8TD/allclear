@@ -4,12 +4,13 @@ import android.content.Context
 import androidx.core.content.edit
 import com.v8td.allclear.R
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * Форматирование значений погоды для UI.
@@ -19,10 +20,9 @@ import kotlin.math.sin
  */
 object WeatherFormat {
 
-    const val KEY_TEMP_UNIT = "unit_temperature"   // "c" | "f"
-    const val KEY_WIND_UNIT = "unit_wind"          // "ms" | "kmh"
-    const val KEY_PRESSURE_UNIT = "unit_pressure"  // "mmhg" | "hpa"
-
+    const val KEY_TEMP_UNIT = "unit_temperature"     // "c" | "f"
+    const val KEY_WIND_UNIT = "unit_wind"            // "ms" | "kmh"
+    const val KEY_PRESSURE_UNIT = "unit_pressure"    // "mmhg" | "hpa"
     const val DASH = "—"
 
     private fun prefs(context: Context) =
@@ -142,11 +142,11 @@ object WeatherFormat {
 
     /** "Сегодня" / "Завтра" / "Сб" — для дневного прогноза. */
     fun dayLabel(context: Context, dayStartMs: Long): String {
-        val cal = java.util.Calendar.getInstance()
-        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
-        cal.set(java.util.Calendar.MINUTE, 0)
-        cal.set(java.util.Calendar.SECOND, 0)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
         val todayStart = cal.timeInMillis
         val dayMs = 86_400_000L
         return when {
@@ -157,14 +157,20 @@ object WeatherFormat {
         }
     }
 
-    /** «Обновлено 5 мин назад» */
+    /** «Обновлено 5 минут назад» — с правильными русскими формами. */
     fun updatedAgo(context: Context, timeMs: Long): String {
         if (timeMs <= 0L) return context.getString(R.string.no_data)
         val diffMin = (System.currentTimeMillis() - timeMs) / 60_000L
         return when {
             diffMin < 1 -> context.getString(R.string.updated_just_now)
-            diffMin < 60 -> context.getString(R.string.updated_min_ago, diffMin.toInt())
-            else -> context.getString(R.string.updated_hours_ago, (diffMin / 60).toInt())
+            diffMin < 60 -> {
+                val n = diffMin.toInt()
+                context.resources.getQuantityString(R.plurals.updated_min_ago, n, n)
+            }
+            else -> {
+                val n = (diffMin / 60).toInt()
+                context.resources.getQuantityString(R.plurals.updated_hours_ago, n, n)
+            }
         }
     }
 
@@ -177,27 +183,37 @@ object WeatherFormat {
 
     // --- Луна (локальный расчёт, без сети) ---
 
+    /** Известное новолуние: 6 января 2000, 18:14 UTC. */
+    private const val KNOWN_NEW_MOON_MS = 947_182_440_000.0
+    /** Синодический месяц (период смены фаз), в сутках. */
+    private const val SYNODIC_MONTH_DAYS = 29.530588853
+    private const val DAY_MS = 86_400_000.0
+    /** Границы восьми фаз по возрасту луны в сутках (равные секторы с округлением). */
+    private const val PHASE_NEW_END = 1.84566
+    private const val PHASE_WAXING_CRESCENT_END = 5.53699
+    private const val PHASE_FIRST_QUARTER_END = 9.22831
+    private const val PHASE_WAXING_GIBBOUS_END = 12.91963
+    private const val PHASE_FULL_END = 16.61096
+    private const val PHASE_WANING_GIBBOUS_END = 20.30228
+    private const val PHASE_LAST_QUARTER_END = 23.99361
+    private const val PHASE_WANING_CRESCENT_END = 27.68493
+
     /**
      * Фаза луны 0..7: 0 новолуние, 1 растущий серп, 2 первая четверть,
-     * 3 растущая выпуклая, 4 полнолуние, 5 убывающая выпуклая, 6 последняя четверть, 7 убывающий серп.
-     * Точность ~1 день — для плитки достаточно.
+     * 3 растущая выпуклая, 4 полнолуние, 5 убывающая выпуклая,
+     * 6 последняя четверть, 7 убывающий серп. Точность ~1 день.
      */
     fun moonPhaseIndex(timeMs: Long = System.currentTimeMillis()): Int {
-        // Известное новолуние: 6 января 2000, 18:14 UTC
-        val knownNewMoon = 947_182_440_000.0
-        val synodicMonth = 29.530588853 * 86_400_000.0
-        val days = (timeMs - knownNewMoon) / 86_400_000.0
-        val cycles = days / 29.530588853
-        val age = (cycles - floor(cycles)) * 29.530588853 // возраст луны в днях
+        val age = moonAgeFraction(timeMs) * SYNODIC_MONTH_DAYS
         return when {
-            age < 1.84566 -> 0
-            age < 5.53699 -> 1
-            age < 9.22831 -> 2
-            age < 12.91963 -> 3
-            age < 16.61096 -> 4
-            age < 20.30228 -> 5
-            age < 23.99361 -> 6
-            age < 27.68493 -> 7
+            age < PHASE_NEW_END -> 0
+            age < PHASE_WAXING_CRESCENT_END -> 1
+            age < PHASE_FIRST_QUARTER_END -> 2
+            age < PHASE_WAXING_GIBBOUS_END -> 3
+            age < PHASE_FULL_END -> 4
+            age < PHASE_WANING_GIBBOUS_END -> 5
+            age < PHASE_LAST_QUARTER_END -> 6
+            age < PHASE_WANING_CRESCENT_END -> 7
             else -> 0
         }
     }
@@ -214,12 +230,11 @@ object WeatherFormat {
     /** Освещённость луны 0..1 — для рисунка фазы. */
     fun moonIllumination(timeMs: Long = System.currentTimeMillis()): Double {
         val phaseAngle = 2.0 * Math.PI * moonAgeFraction(timeMs)
-        return (1.0 - kotlin.math.cos(phaseAngle)) / 2.0
+        return (1.0 - cos(phaseAngle)) / 2.0
     }
 
     private fun moonAgeFraction(timeMs: Long): Double {
-        val knownNewMoon = 947_182_440_000.0
-        val cycles = (timeMs - knownNewMoon) / (29.530588853 * 86_400_000.0)
+        val cycles = (timeMs - KNOWN_NEW_MOON_MS) / (SYNODIC_MONTH_DAYS * DAY_MS)
         return cycles - floor(cycles)
     }
 }
