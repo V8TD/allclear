@@ -3,7 +3,7 @@
     android:id="@+id/scrollContent"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FF1A222C"
+    android:background="@color/page_background"
     android:fillViewport="true"
     android:overScrollMode="never"
     android:scrollbars="none">
