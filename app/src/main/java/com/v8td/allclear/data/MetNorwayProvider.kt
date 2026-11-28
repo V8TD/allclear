@@ -12,6 +12,8 @@ import java.util.TimeZone
  * В фоне (WorkManager) репозиторий подменяет его на Open-Meteo.
  * Координаты — максимум 4 знака после запятой (иначе 403).
  * Атрибуция: CC BY 4.0.
+ *
+ * Ежедневный прогноз — все дни, которые отдаёт API (обычно ~10), без обрезки.
  */
 class MetNorwayProvider : BaseWeatherProvider() {
 
@@ -21,6 +23,7 @@ class MetNorwayProvider : BaseWeatherProvider() {
         const val USER_AGENT = "AllClear/1.0 github.com/V8TD/allclear"
         private const val BASE_URL =
             "https://api.met.no/weatherapi/locationforecast/2.0/complete"
+        private const val MAX_DAILY_DAYS = 10
     }
 
     override suspend fun getWeather(lat: Double, lon: Double): WeatherData? {
@@ -41,7 +44,6 @@ class MetNorwayProvider : BaseWeatherProvider() {
         val currentEntry = timeseries.getJSONObject(0)
         val currentData = currentEntry.getJSONObject("data")
         val details = currentData.getJSONObject("instant").getJSONObject("details")
-
         val temperature = details.getDouble("air_temperature")
         val feelsLike = details.optDouble("apparent_air_temperature", temperature)
         val humidity = details.optDouble("relative_humidity", 0.0).toInt()
@@ -51,13 +53,11 @@ class MetNorwayProvider : BaseWeatherProvider() {
         val dewPoint = details.optDoubleOrNull("dew_point_temperature")
         val uvIndex = details.optDoubleOrNull("ultraviolet_index_clear_sky")
         val windGust = details.optDoubleOrNull("wind_speed_of_gust")
-
         val next1h = currentData.optJSONObject("next_1_hours")
         val symbolCode = next1h?.optJSONObject("summary")
             ?.optString("symbol_code", "") ?: ""
         val precipAmount = next1h?.optJSONObject("details")
             ?.optDouble("precipitation_amount", -1.0) ?: -1.0
-
         // Если символа нет (бывает на дальних часах) — берём из 6-часового блока
         val effectiveSymbol = symbolCode.ifEmpty {
             currentData.optJSONObject("next_6_hours")
@@ -78,7 +78,6 @@ class MetNorwayProvider : BaseWeatherProvider() {
             val amount = n1?.optJSONObject("details")
                 ?.optDouble("precipitation_amount", -1.0) ?: -1.0
             val timeMs = parseUtcTime(entry.getString("time"))
-
             hourlyList.add(
                 HourlyForecast(
                     time = timeMs,
@@ -96,7 +95,7 @@ class MetNorwayProvider : BaseWeatherProvider() {
             )
         }
 
-        // Дневной прогноз: собираем мин/макс из 6-часовых блоков + добор мгновенными
+        // Дневной прогноз: мин/макс из 6-часовых блоков + добор мгновенными
         data class DayAgg(
             var min: Double = Double.MAX_VALUE,
             var max: Double = -Double.MAX_VALUE,
@@ -114,7 +113,6 @@ class MetNorwayProvider : BaseWeatherProvider() {
                 .getJSONObject("details").getDouble("air_temperature")
             agg.min = minOf(agg.min, temp)
             agg.max = maxOf(agg.max, temp)
-
             val n6 = data.optJSONObject("next_6_hours")
             val n6details = n6?.optJSONObject("details")
             if (n6details != null) {
@@ -129,7 +127,7 @@ class MetNorwayProvider : BaseWeatherProvider() {
             if (sym.isNotEmpty()) agg.codes.add(metSymbolToYahoo(sym))
         }
 
-        val dailyList = dayMap.entries.take(8).mapNotNull { (dateStr, agg) ->
+        val dailyList = dayMap.entries.take(MAX_DAILY_DAYS).mapNotNull { (dateStr, agg) ->
             if (agg.min == Double.MAX_VALUE) return@mapNotNull null
             val dominant = agg.codes.groupingBy { it }.eachCount()
                 .maxByOrNull { it.value }?.key ?: 3200
