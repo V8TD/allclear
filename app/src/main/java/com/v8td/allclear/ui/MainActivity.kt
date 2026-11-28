@@ -13,7 +13,6 @@ import androidx.viewpager2.widget.ViewPager2
 import com.v8td.allclear.R
 import com.v8td.allclear.data.City
 import com.v8td.allclear.data.CityStore
-import com.v8td.allclear.data.WeatherData
 import com.v8td.allclear.data.WeatherRepository
 import com.v8td.allclear.databinding.ActivityMainBinding
 import com.v8td.allclear.util.AppSettings
@@ -25,10 +24,10 @@ import kotlinx.coroutines.launch
 /**
  * Главный экран: страницы городов (свайп), потянуть-обновить, живая сцена.
  *
- * Важно: у внутреннего RecyclerView ViewPager2 ВЫКЛЮЧЕНЫ анимации изменений.
- * Иначе при каждом обновлении данных RecyclerView делает кроссфейд старой и
- * новой копии страницы — на экране одновременно видны две прокрутки
- * («призраки» и ощущение прыжков, баг AC2).
+ * У внутреннего RecyclerView ViewPager2 выключены анимации изменений —
+ * иначе при обновлении данных видны две копии страницы («призраки»).
+ * Статус «данные устарели» берётся из результата запроса (WeatherResult),
+ * а не из общей настройки — ложные тосты для соседних городов исключены.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -66,7 +65,6 @@ class MainActivity : AppCompatActivity() {
         adapter = CityPagerAdapter(this)
         binding.cityPager.adapter = adapter
 
-        // Убираем кроссфейд копий страницы при обновлении данных (призраки AC2).
         (binding.cityPager.getChildAt(0) as? RecyclerView)?.let { inner ->
             inner.itemAnimator = null
             inner.overScrollMode = View.OVER_SCROLL_NEVER
@@ -82,8 +80,6 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // Потягивание: если страница может скроллиться вверх — жест уходит контенту,
-        // если страница в самом верху — жест запускает обновление.
         binding.pullRefresh.canScrollUp = { adapter.canCurrentPageScrollUp() }
         binding.pullRefresh.onRefresh = { refreshCurrent(force = true) }
 
@@ -106,6 +102,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // KEEP: при старте таймер фонового обновления не сдвигается.
         WorkScheduler.schedule(this)
 
         lifecycleScope.launch {
@@ -130,7 +127,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Определение координат, названия города и первая загрузка. */
     private fun locateAndLoad() {
         showHint(getString(R.string.loading))
         lifecycleScope.launch {
@@ -165,21 +161,26 @@ class MainActivity : AppCompatActivity() {
         val existing = loadJobs[city.id]
         if (existing?.isActive == true) {
             if (!force) return
-            existing.cancel() // принудительное обновление заменяет текущий запрос
+            existing.cancel()
         }
-        loadJobs[city.id] = lifecycleScope.launch {
-            val result = repository.getWeather(city.lat, city.lon, forceRefresh = force)
-            val data: WeatherData? = result.getOrNull()
-            adapter.updateWeather(city.id, data)
-            if (position == binding.cityPager.currentItem) {
-                binding.pullRefresh.finishRefresh()
-                if (data == null) {
-                    Toast.makeText(this@MainActivity, R.string.network_error, Toast.LENGTH_SHORT).show()
-                } else if (repository.getLastError() != null) {
-                    Toast.makeText(this@MainActivity, R.string.stale_data_notice, Toast.LENGTH_SHORT).show()
+        val job = lifecycleScope.launch {
+            try {
+                val result = repository.getWeather(city.lat, city.lon, forceRefresh = force)
+                adapter.updateWeather(city.id, result.data)
+                if (position == binding.cityPager.currentItem) {
+                    binding.pullRefresh.finishRefresh()
+                    if (result.data == null) {
+                        Toast.makeText(this@MainActivity, R.string.network_error, Toast.LENGTH_SHORT).show()
+                    } else if (result.isStale) {
+                        Toast.makeText(this@MainActivity, R.string.stale_data_notice, Toast.LENGTH_SHORT).show()
+                    }
                 }
+            } finally {
+                // Убираем только свою задачу: чужой перезапуск не трогаем.
+                if (loadJobs[city.id] === coroutineContext[Job]) loadJobs.remove(city.id)
             }
         }
+        loadJobs[city.id] = job
     }
 
     private fun refreshCurrent(force: Boolean) {
