@@ -17,9 +17,9 @@ import java.util.Calendar
 /**
  * Страницы городов для ViewPager2.
  * Стабильные ID — страницы не пересоздаются при обновлении данных.
- * Прогнозы — горизонтальные ленты WM8; в почасовой ленте между часами
- * вставляются колонки-маркеры восхода и заката (как в WM8).
+ * Прогнозы — горизонтальные ленты WM8 с маркерами восхода/заката.
  * Дни недели — короткие (Пн, Вт…), без многоточий.
+ * При отсутствии данных внизу страницы показывается полная причина (diagnostic).
  */
 class CityPagerAdapter(
     private val context: Context
@@ -30,6 +30,7 @@ class CityPagerAdapter(
     private val holders = mutableMapOf<Int, PageHolder>()
     private var activePosition = 0
     private var resumed = false
+    private var diagnostic: String? = null
 
     init {
         setHasStableIds(true)
@@ -49,13 +50,17 @@ class CityPagerAdapter(
         if (index >= 0) notifyItemChanged(index)
     }
 
-    /** Может ли текущая страница прокручиваться вверх (для потягивателя). */
+    /** Полная причина отсутствия/устаревания данных — внизу страницы. */
+    fun setDiagnostic(text: String?) {
+        diagnostic = text
+        notifyDataSetChanged()
+    }
+
     fun canCurrentPageScrollUp(): Boolean {
         val holder = holders[activePosition] ?: return false
         return holder.binding.scrollContent.canScrollVertically(-1)
     }
 
-    /** Какая страница видима и активно ли приложение — сцена, иконки, дуга солнца. */
     fun setActivePage(position: Int, isResumed: Boolean) {
         activePosition = position
         resumed = isResumed
@@ -64,8 +69,6 @@ class CityPagerAdapter(
             val live = pos == position && isResumed
             holder.binding.sceneView.setRunning(live)
             holder.binding.hourlyStrip.setAnimating(live)
-            // Точка на дуге солнца считается по текущему времени: при возврате
-            // в приложение (даже из кэша) пересчитываем её положение.
             holder.binding.sunArcView.invalidate()
         }
     }
@@ -108,7 +111,6 @@ class CityPagerAdapter(
         holder.binding.hourlyStrip.setAnimating(live)
     }
 
-    /** Часы + маркеры восхода/заката в хронологическом порядке. */
     private fun buildHourlyColumns(data: WeatherData): List<HourlyColumn> {
         val hours = data.hourlyForecast
         if (hours.isEmpty()) return emptyList()
@@ -146,7 +148,6 @@ class CityPagerAdapter(
         return result
     }
 
-    /** Температура маркера — линейно между соседними часами. */
     private fun interpolatedTemp(
         points: List<Triple<Long, Int, HourlyForecast?>>,
         idx: Int
@@ -201,7 +202,8 @@ class CityPagerAdapter(
                 b.sunArcView.setSunTimes(0L, 0L)
                 tilesAdapter.submit(null)
                 bindAstronomy(null)
-                b.textAsOf.text = ""
+                // Полная причина отказа — здесь, многострочно, целиком.
+                b.textAsOf.text = diagnostic ?: ""
                 return
             }
 
@@ -240,7 +242,7 @@ class CityPagerAdapter(
             b.textAsOf.text = context.getString(
                 R.string.as_of,
                 WeatherFormat.shortDate(asOfTime) + ", " + WeatherFormat.time(asOfTime)
-            )
+            ) + (diagnostic?.let { "\n$it" } ?: "")
         }
 
         private fun bindAstronomy(data: WeatherData?) {
@@ -266,7 +268,6 @@ class CityPagerAdapter(
             b.sunArcView.setSunTimes(data.sunrise, data.sunset)
         }
 
-        /** День сейчас: по восходу/закату, иначе по почасовому флагу, иначе по часам. */
         private fun isDayNow(data: WeatherData): Boolean {
             val now = System.currentTimeMillis()
             if (data.sunrise > 0 && data.sunset > data.sunrise) {
