@@ -12,7 +12,10 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.v8td.allclear.data.BaseWeatherProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
@@ -23,11 +26,12 @@ import kotlin.coroutines.resume
  * Геолокация без Google Play Services (системный LocationManager).
  * Обратное геокодирование — Nominatim (OSM), лимит 1 запрос/сек, User-Agent обязателен.
  *
- * Исправлено в ревизии:
- * - Координаты СОХРАНЯЮТСЯ в AppSettings — фоновый воркер теперь их видит.
- * - Сначала берём свежую последнюю локацию (мгновенно, без включения GPS),
- *   и только если её нет/старая — запрашиваем одиночное обновление.
- * - Координаты округляются до 4 знаков.
+ * Координаты СОХРАНЯЮТСЯ в AppSettings — фоновый воркер их видит.
+ * Сначала свежая последняя локация (мгновенно, без включения GPS),
+ * только если её нет/старая — одиночный запрос обновления.
+ * Координаты округляются до 4 знаков.
+ *
+ * Лимит Nominatim соблюдается через Mutex + delay: поток пула IO не блокируется.
  */
 class LocationHelper(private val context: Context) {
 
@@ -39,7 +43,7 @@ class LocationHelper(private val context: Context) {
 
         // Nominatim: не чаще 1 запроса в секунду на всё приложение
         @Volatile private var lastGeocodeRequestAt = 0L
-        private val geocodeLock = Any()
+        private val geocodeMutex = Mutex()
     }
 
     private val settings = AppSettings(context)
@@ -48,9 +52,9 @@ class LocationHelper(private val context: Context) {
         return ContextCompat.checkSelfPermission(
             context, Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED ||
-        ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
     }
 
     /**
@@ -59,7 +63,6 @@ class LocationHelper(private val context: Context) {
      */
     suspend fun obtainAndSaveLocation(): Pair<Double, Double>? {
         val loc = getCurrentLocation() ?: getLastKnownLocation() ?: run {
-            // Совсем ничего — пробуем то, что сохранено раньше
             val la = settings.getLastLat()
             val lo = settings.getLastLon()
             if (la != null && lo != null) Pair(la, lo) else null
@@ -83,7 +86,8 @@ class LocationHelper(private val context: Context) {
             val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
             val fresh = bestLastKnown(lm)
             if (fresh != null &&
-                System.currentTimeMillis() - fresh.time < LAST_KNOWN_FRESH_MS) {
+                System.currentTimeMillis() - fresh.time < LAST_KNOWN_FRESH_MS
+            ) {
                 return last
             }
         }
@@ -104,7 +108,6 @@ class LocationHelper(private val context: Context) {
                         cont.resume(null)
                         return@suspendCancellableCoroutine
                     }
-
                     val listener = object : LocationListener {
                         override fun onLocationChanged(location: Location) {
                             lm.removeUpdates(this)
@@ -112,15 +115,17 @@ class LocationHelper(private val context: Context) {
                                 cont.resume(Pair(location.latitude, location.longitude))
                             }
                         }
+
                         override fun onProviderDisabled(provider: String) {
                             lm.removeUpdates(this)
                             if (!cont.isCompleted) cont.resume(null)
                         }
+
                         override fun onProviderEnabled(provider: String) {}
+
                         @Deprecated("Deprecated in Java")
                         override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
                     }
-
                     try {
                         lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
                         cont.invokeOnCancellation { lm.removeUpdates(listener) }
@@ -168,51 +173,43 @@ class LocationHelper(private val context: Context) {
         lat: Double,
         lon: Double,
         showDistrict: Boolean = settings.showDistrict
-    ): String? {
-        return withContext(Dispatchers.IO) {
-            // Соблюдаем лимит 1 запрос/сек
-            synchronized(geocodeLock) {
-                val wait = 1100L - (System.currentTimeMillis() - lastGeocodeRequestAt)
-                if (wait > 0) {
-                    try { Thread.sleep(wait) } catch (e: InterruptedException) { }
-                }
-                lastGeocodeRequestAt = System.currentTimeMillis()
-            }
+    ): String? = withContext(Dispatchers.IO) {
+        // Соблюдаем лимит 1 запрос/сек, не блокируя поток пула
+        geocodeMutex.withLock {
+            val wait = 1100L - (System.currentTimeMillis() - lastGeocodeRequestAt)
+            if (wait > 0) delay(wait)
+            lastGeocodeRequestAt = System.currentTimeMillis()
+        }
 
-            try {
-                val url = "$NOMINATIM_URL?format=json&lat=$lat&lon=$lon" +
-                    "&zoom=10&accept-language=ru,en"
-                val request = Request.Builder()
-                    .url(url)
-                    .addHeader("User-Agent", USER_AGENT)
-                    .build()
+        try {
+            val url = "$NOMINATIM_URL?format=json&lat=$lat&lon=$lon" +
+                "&zoom=10&accept-language=ru,en"
+            val request = Request.Builder()
+                .url(url)
+                .addHeader("User-Agent", USER_AGENT)
+                .build()
+            val body = BaseWeatherProvider.httpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                resp.body?.string()
+            } ?: return@withContext null
 
-                val body = BaseWeatherProvider.httpClient.newCall(request).execute().use { resp ->
-                    if (!resp.isSuccessful) return@withContext null
-                    resp.body?.string()
+            val address = JSONObject(body).optJSONObject("address")
+                ?: return@withContext null
+            val city = listOf("city", "town", "village", "hamlet", "municipality")
+                .firstNotNullOfOrNull { key ->
+                    address.optString(key).takeIf { it.isNotEmpty() }
                 } ?: return@withContext null
-
-                val address = JSONObject(body).optJSONObject("address")
-                    ?: return@withContext null
-
-                val city = listOf("city", "town", "village", "hamlet", "municipality")
+            val result = if (showDistrict) {
+                val district = listOf("city_district", "suburb", "neighbourhood", "borough")
                     .firstNotNullOfOrNull { key ->
                         address.optString(key).takeIf { it.isNotEmpty() }
-                    } ?: return@withContext null
-
-                val result = if (showDistrict) {
-                    val district = listOf("city_district", "suburb", "neighbourhood", "borough")
-                        .firstNotNullOfOrNull { key ->
-                            address.optString(key).takeIf { it.isNotEmpty() }
-                        }
-                    if (district != null && district != city) "$city, $district" else city
-                } else city
-
-                settings.lastCity = result
-                result
-            } catch (e: Exception) {
-                null
-            }
+                    }
+                if (district != null && district != city) "$city, $district" else city
+            } else city
+            settings.lastCity = result
+            result
+        } catch (e: Exception) {
+            null
         }
     }
 }
