@@ -23,19 +23,17 @@ import kotlin.math.sin
 /**
  * Потягиватель обновления в стиле WM8 / Telegram.
  *
- * Ощущение:
- *  - тянешь — контент едет с сопротивлением (легко, потом упирается);
- *  - шевроны проявляются каскадом, на пороге — лёгкий тик-хаптик;
- *  - отпустил ниже порога — пружина (overshoot) возвращает контент;
- *  - отпустил выше — контент плавно возвращается на 0, полоса остаётся
- *    сверху поверх сцены, шевроны бегут вниз пока идёт запрос;
- *  - завершение — 1.2 с «Обновлено только что», полоса уезжает вверх;
- *  - отмена жеста (звонок и т.п.) — всегда пружина назад, без обновления.
+ * Ощущение: тянешь — контент едет с сопротивлением; шевроны проявляются
+ * каскадом; на пороге — тик-хаптик; отпустил ниже порога — пружина назад;
+ * выше — контент возвращается на место, полоса остаётся сверху поверх сцены;
+ * завершение — 1.2 с «Обновлено только что», полоса уезжает.
  *
- * Движение — ТОЛЬКО translationY ребёнка: размеры и границы прокрутки не
- * меняются никогда, залипание невозможно конструктивно.
- * Кадры перерисовки запрашиваются только в stateRefresh и только когда
- * окно видимо — в фоне батарея не расходуется.
+ * Отзывчивость: порог перехвата жеста снижен (slop и коэффициент 1.2),
+ * потягивание разрешено сразу после фазы «обновлено» (не ждём 1.2 с).
+ * Во время самого запроса жест не перехватывается (прокрутка свободна).
+ *
+ * Движение — ТОЛЬКО translationY ребёнка: границы прокрутки не меняются.
+ * Кадры перерисовки — только в stateRefresh и только когда окно видимо.
  * Внутри должен лежать ровно один ребёнок — ViewPager2.
  */
 class PullRefreshLayout @JvmOverloads constructor(
@@ -50,9 +48,9 @@ class PullRefreshLayout @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
-    private val barH = 56f * density       // высота полосы-индикатора
-    private val threshold = 72f * density  // порог срабатывания (отдельно от полосы)
-    private val maxShift = 120f * density  // предел оттягивания
+    private val barH = 56f * density
+    private val threshold = 72f * density
+    private val maxShift = 120f * density
 
     private val stateIdle = 0
     private val statePull = 1
@@ -94,6 +92,7 @@ class PullRefreshLayout @JvmOverloads constructor(
     /** Запуск обновления из кода (кнопка). Идемпотентен. */
     fun beginRefresh() {
         if (state == stateRefresh) return
+        removeCallbacks(closeRunnable)
         state = stateRefresh
         thresholdCrossed = false
         animateShift(barH, overshoot = false)
@@ -109,25 +108,29 @@ class PullRefreshLayout @JvmOverloads constructor(
         invalidate()
     }
 
-    /** Нелинейное сопротивление: начало лёгкое, к концу «упирается». */
     private fun applyResistance(dy: Float): Float {
         val t = max(0f, dy)
         return maxShift * (1f - 1f / (1f + t / maxShift))
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (state == stateRefresh || state == stateDone) return false
+        if (state == stateRefresh) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x
                 downY = ev.y
                 pulling = false
+                if (state == stateDone) {
+                    // Не ждём окончания «обновлено» — жест сразу продолжает работу.
+                    removeCallbacks(closeRunnable)
+                    state = stateIdle
+                }
                 if (shift > 0f) animator?.cancel()
             }
             MotionEvent.ACTION_MOVE -> {
                 val dy = ev.y - downY
                 val dx = ev.x - downX
-                if (!pulling && dy > touchSlop * 2 && dy > abs(dx) * 1.5f && !canScrollUp()) {
+                if (!pulling && dy > touchSlop && dy > abs(dx) * 1.2f && !canScrollUp()) {
                     pulling = true
                     thresholdCrossed = false
                     animator?.cancel()
@@ -248,7 +251,6 @@ class PullRefreshLayout @JvmOverloads constructor(
 
     private fun setShift(v: Float) {
         shift = v
-        // Контент едет только пока тянет палец; при обновлении стоит на месте.
         getChildAt(0)?.translationY = if (state == statePull) v else 0f
         invalidate()
     }
