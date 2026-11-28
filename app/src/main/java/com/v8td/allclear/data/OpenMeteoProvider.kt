@@ -1,24 +1,23 @@
 package com.v8td.allclear.data
 
 import org.json.JSONObject
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
-import java.time.temporal.ChronoField
+import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Провайдер Open-Meteo (основной, без ключа).
  * Атрибуция: CC BY 4.0 — обязательна в экране «О приложении».
  * Документация: https://open-meteo.com/en/docs
  *
- * Ежедневный прогноз — 16 дней (максимум API), почасовой — 24 часа с текущего.
- * Время в ответе локальное без зоны: парсим java.time как UTC и вычитаем
- * utc_offset_seconds — получаем настоящий Unix ms. Парсер терпит секунды
- * и миллисекунды в строке, если API их вдруг добавит.
+ * Ежедневный прогноз — 16 дней (максимум API).
+ * Почасовой отрезаем сами: 24 часа от текущего (параметр forecast_hours
+ * НЕ используем вместе с forecast_days — комбинация оказалась ненадёжной).
+ * Парсинг дат — проверенный SimpleDateFormat (java.time-вариант откатан).
+ * Время в ответе локальное без зоны: парсим как UTC и вычитаем utc_offset_seconds.
  * Ледяной дождь (66/67) -> код 10.
+ *
+ * lastDebugError — временная диагностика: причина пустого ответа видна в тосте.
  */
 class OpenMeteoProvider : BaseWeatherProvider() {
 
@@ -26,24 +25,27 @@ class OpenMeteoProvider : BaseWeatherProvider() {
 
     companion object {
         private const val FORECAST_DAYS = 16
+        /** Причина последнего пустого ответа (для диагностического тоста). */
+        @Volatile var lastDebugError: String? = null
     }
-
-    /** "yyyy-MM-dd'T'HH:mm" с необязательными ":ss" и долями секунды. */
-    private val isoLocal: DateTimeFormatter = DateTimeFormatterBuilder()
-        .appendPattern("yyyy-MM-dd'T'HH:mm")
-        .optionalStart().appendPattern(":ss").optionalEnd()
-        .optionalStart()
-        .appendFraction(ChronoField.NANO_OF_SECOND, 0, 9, true)
-        .optionalEnd()
-        .toFormatter(Locale.US)
 
     override suspend fun getWeather(lat: Double, lon: Double): WeatherData? {
         val url = buildUrl(roundCoord(lat), roundCoord(lon))
-        val json = fetchJson(url) ?: return null
-        if (json.optBoolean("error", false)) return null
+        val json = fetchJson(url)
+        if (json == null) {
+            lastDebugError = "сеть/HTTP: ответ пуст"
+            return null
+        }
+        if (json.optBoolean("error", false)) {
+            lastDebugError = "API: " + json.optString("reason", "error")
+            return null
+        }
         return try {
-            parseResponse(json)
+            val data = parseResponse(json)
+            lastDebugError = null
+            data
         } catch (e: Exception) {
+            lastDebugError = "разбор: " + e.javaClass.simpleName + " " + (e.message ?: "")
             null
         }
     }
@@ -59,7 +61,7 @@ class OpenMeteoProvider : BaseWeatherProvider() {
             "&daily=weather_code,temperature_2m_max,temperature_2m_min," +
             "precipitation_probability_max,sunrise,sunset,uv_index_max" +
             "&timezone=auto" +
-            "&forecast_days=$FORECAST_DAYS&forecast_hours=25" +
+            "&forecast_days=$FORECAST_DAYS" +
             "&wind_speed_unit=ms&precipitation_unit=mm"
     }
 
@@ -83,7 +85,7 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val hourlyDew = hourly.optJSONArray("dew_point_2m")
         val hourlyIsDay = hourly.optJSONArray("is_day")
 
-        // Индекс текущего часа в почасовом массиве (forecast_hours начинает с текущего часа)
+        // Индекс текущего часа в почасовом массиве
         val nowMs = System.currentTimeMillis()
         var currentHourIndex = 0
         for (i in 0 until hourlyTimes.length()) {
@@ -222,11 +224,16 @@ class OpenMeteoProvider : BaseWeatherProvider() {
     /**
      * "2026-11-26T14:00" — локальное время локации без указания зоны.
      * Парсим как UTC и вычитаем utc_offset -> настоящий Unix ms.
+     * Терпит секунды и миллисекунды в строке.
      */
     private fun parseLocalIso(iso: String, offsetMs: Long): Long {
         if (iso.isBlank()) return 0L
         return try {
-            LocalDateTime.parse(iso, isoLocal).toInstant(ZoneOffset.UTC).toEpochMilli() - offsetMs
+            val clean = iso.substringBefore('.')
+            val pattern = if (clean.length > 16) "yyyy-MM-dd'T'HH:mm:ss" else "yyyy-MM-dd'T'HH:mm"
+            val sdf = SimpleDateFormat(pattern, Locale.US)
+            sdf.timeZone = TimeZone.getTimeZone("UTC")
+            (sdf.parse(clean)?.time ?: 0L) - offsetMs
         } catch (e: Exception) {
             0L
         }
@@ -235,7 +242,9 @@ class OpenMeteoProvider : BaseWeatherProvider() {
     /** "2026-11-26" -> начало локального дня локации в Unix ms. */
     private fun parseLocalDate(date: String, offsetMs: Long): Long {
         return try {
-            LocalDate.parse(date).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() - offsetMs
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            sdf.timeZone = TimeZone.getTimeZone("UTC")
+            (sdf.parse(date)?.time ?: 0L) - offsetMs
         } catch (e: Exception) {
             0L
         }
