@@ -5,8 +5,10 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.v8td.allclear.data.CityStore
 import com.v8td.allclear.data.WeatherRepository
 import com.v8td.allclear.util.AppSettings
+import kotlinx.coroutines.delay
 import java.util.Calendar
 
 /**
@@ -14,10 +16,9 @@ import java.util.Calendar
  * Соблюдает тихие часы и режим «только Wi-Fi».
  * MET Norway в фоне репозиторий сам заменяет на Open-Meteo.
  *
- * Исправлено в ревизии:
- * - Координаты читаются из AppSettings, куда их пишет LocationHelper (разрыв закрыт).
- * - При «только Wi-Fi» и мобильной сети — пропуск (success), а не retry:
- *   retry заставлял бы систему долбить сеть вне расписания.
+ * Обновляет ВСЕ сохранённые города (включая ручные), а не только авто-город:
+ * иначе при выключенном автоопределении фон всегда пропускал работу.
+ * Между городами пауза 1.2 с — вежливая нагрузка на API.
  */
 class WeatherUpdateWorker(
     appContext: Context,
@@ -26,44 +27,45 @@ class WeatherUpdateWorker(
 
     companion object {
         const val WORK_NAME = "allclear_weather_update"
+        private const val PAUSE_BETWEEN_CITIES_MS = 1200L
     }
 
     override suspend fun doWork(): Result {
         val settings = AppSettings(applicationContext)
 
-        // Тихие часы — пропускаем до следующего планового запуска
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         if (settings.isQuietHoursNow(hour)) {
             settings.lastSkipReason = "Тихие часы"
             return Result.success()
         }
 
-        // Только Wi-Fi
         if (settings.wifiOnly && !isOnWifi()) {
             settings.lastSkipReason = "Ожидание Wi-Fi"
             return Result.success()
         }
 
-        // Координаты из настроек (их сохраняет LocationHelper)
-        val lat = settings.getLastLat()
-        val lon = settings.getLastLon()
-        if (lat == null || lon == null) {
-            settings.lastSkipReason = "Координаты ещё не определены"
+        val cities = CityStore(applicationContext).load()
+        if (cities.isEmpty()) {
+            settings.lastSkipReason = "Список городов пуст"
             return Result.success()
         }
 
         val repository = WeatherRepository(applicationContext)
-        val result = repository.getWeather(
-            lat, lon,
-            forceRefresh = true,
-            isBackground = true
-        )
+        var anySuccess = false
+        for ((index, city) in cities.withIndex()) {
+            if (index > 0) delay(PAUSE_BETWEEN_CITIES_MS)
+            val result = repository.getWeather(
+                city.lat, city.lon,
+                forceRefresh = true,
+                isBackground = true
+            )
+            if (result.data != null) anySuccess = true
+        }
 
-        return if (result.isSuccess) {
+        return if (anySuccess) {
             settings.lastSkipReason = null
             Result.success()
         } else {
-            // Сеть подвела — WorkManager повторит с нарастающей паузой
             Result.retry()
         }
     }
