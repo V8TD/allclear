@@ -4,9 +4,8 @@ import android.content.Context
 import com.v8td.allclear.util.AppSettings
 
 /**
- * Результат запроса погоды: данные + признак «взяты из устаревшего кэша».
- * Статус приходит вместе с результатом, а не через общую настройку —
- * параллельные загрузки соседних городов не перезаписывают статус друг друга.
+ * Результат запроса погоды: данные + признак «устаревший кэш» + текст причины.
+ * Статус приходит вместе с результатом, а не через общую настройку.
  */
 data class WeatherResult(
     val data: WeatherData?,
@@ -16,9 +15,13 @@ data class WeatherResult(
 
 /**
  * Репозиторий погоды — единая точка получения данных.
- * Логика: свежий кэш → сеть → сохранение → при неудаче устаревший кэш.
+ * Логика: свежий кэш → сеть (выбранный провайдер, при отказе резервные) →
+ * сохранение → при неудаче устаревший кэш.
  * MET Norway в фоне автоматически заменяется на Open-Meteo (правила API).
  * METAR не даёт прогноз — прогноз долистывается от Open-Meteo.
+ *
+ * Резервная цепочка: выбранный → Open-Meteo → MET Norway.
+ * Пустого экрана из-за отказа одного источника не будет.
  */
 class WeatherRepository(context: Context) {
 
@@ -56,11 +59,6 @@ class WeatherRepository(context: Context) {
         else -> OpenMeteoProvider()
     }
 
-    /**
-     * Получить погоду.
-     * @param forceRefresh true при ручном обновлении (игнорирует свежий кэш)
-     * @param isBackground true при вызове из WorkManager
-     */
     suspend fun getWeather(
         lat: Double,
         lon: Double,
@@ -84,27 +82,40 @@ class WeatherRepository(context: Context) {
             }
         }
 
-        val data = fetchFromNetwork(effectiveId, lat, lon)
-        if (data != null) {
-            cache.save(effectiveId, lat, lon, data)
-            settings.lastUpdateTime = System.currentTimeMillis()
-            settings.lastError = null
-            return WeatherResult(data, false)
+        // Резервная цепочка провайдеров
+        val chain = mutableListOf(effectiveId)
+        for (id in listOf(PROVIDER_OPEN_METEO, PROVIDER_MET_NORWAY)) {
+            if (id != effectiveId) chain.add(id)
+        }
+
+        val errors = StringBuilder()
+        for (id in chain) {
+            if (id == PROVIDER_OWM && getOwmApiKey().isBlank()) continue
+            val data = fetchFromNetwork(id, lat, lon)
+            if (data != null) {
+                cache.save(effectiveId, lat, lon, data)
+                settings.lastUpdateTime = System.currentTimeMillis()
+                settings.lastError = null
+                val note = if (id != effectiveId) "резервный источник: ${createProvider(id).name}" else null
+                return WeatherResult(data, false, note)
+            }
+            errors.append(createProvider(id).name).append(": отказ; ")
+            if (id == PROVIDER_OPEN_METEO) {
+                OpenMeteoProvider.lastDebugError?.let { errors.append(it).append("; ") }
+            }
         }
 
         cache.load(effectiveId, lat, lon, WeatherCache.STALE_CACHE_AGE_MS)?.let { stale ->
-            val msg = "Нет свежих данных, показаны сохранённые"
+            val msg = "Нет свежих данных, показаны сохранённые. " + errors
             settings.lastError = msg
             return WeatherResult(stale, true, msg)
         }
 
-        val providerName = createProvider(effectiveId).name
-        val msg = "Не удалось получить данные ($providerName)"
+        val msg = "Не удалось получить данные. " + errors
         settings.lastError = msg
         return WeatherResult(null, false, msg)
     }
 
-    /** Сетевой запрос с учётом особенностей провайдеров. */
     private suspend fun fetchFromNetwork(
         providerId: String,
         lat: Double,
@@ -134,7 +145,6 @@ class WeatherRepository(context: Context) {
 
     suspend fun clearCache() = cache.clearAll()
 
-    /** Возраст кэша текущего провайдера для подписи в UI. */
     suspend fun cacheAgeMs(lat: Double, lon: Double): Long? {
         val id = getSelectedProviderId()
         return cache.ageMs(id, lat, lon)
