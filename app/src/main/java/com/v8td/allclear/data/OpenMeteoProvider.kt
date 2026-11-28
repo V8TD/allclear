@@ -1,25 +1,41 @@
 package com.v8td.allclear.data
 
-import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.temporal.ChronoField
 import java.util.Locale
-import java.util.TimeZone
 
 /**
  * Провайдер Open-Meteo (основной, без ключа).
  * Атрибуция: CC BY 4.0 — обязательна в экране «О приложении».
  * Документация: https://open-meteo.com/en/docs
  *
- * Исправлено в ревизии:
- * - Парсинг дат через SimpleDateFormat (старый split ломал дату и ронял весь ответ).
- * - Почасовой прогноз включает текущий час.
- * - Добавлены видимость, точка росы, давление на уровне моря.
- * - Ледяной дождь (66/67) -> код 10, а не 8.
+ * Ежедневный прогноз — 16 дней (максимум API), почасовой — 24 часа с текущего.
+ * Время в ответе локальное без зоны: парсим java.time как UTC и вычитаем
+ * utc_offset_seconds — получаем настоящий Unix ms. Парсер терпит секунды
+ * и миллисекунды в строке, если API их вдруг добавит.
+ * Ледяной дождь (66/67) -> код 10.
  */
 class OpenMeteoProvider : BaseWeatherProvider() {
 
     override val name: String = "Open-Meteo"
+
+    companion object {
+        private const val FORECAST_DAYS = 16
+    }
+
+    /** "yyyy-MM-dd'T'HH:mm" с необязательными ":ss" и долями секунды. */
+    private val isoLocal: DateTimeFormatter = DateTimeFormatterBuilder()
+        .appendPattern("yyyy-MM-dd'T'HH:mm")
+        .optionalStart().appendPattern(":ss").optionalEnd()
+        .optionalStart()
+        .appendFraction(ChronoField.NANO_OF_SECOND, 0, 9, true)
+        .optionalEnd()
+        .toFormatter(Locale.US)
 
     override suspend fun getWeather(lat: Double, lon: Double): WeatherData? {
         val url = buildUrl(roundCoord(lat), roundCoord(lon))
@@ -43,7 +59,7 @@ class OpenMeteoProvider : BaseWeatherProvider() {
             "&daily=weather_code,temperature_2m_max,temperature_2m_min," +
             "precipitation_probability_max,sunrise,sunset,uv_index_max" +
             "&timezone=auto" +
-            "&forecast_days=7&forecast_hours=25" +
+            "&forecast_days=$FORECAST_DAYS&forecast_hours=25" +
             "&wind_speed_unit=ms&precipitation_unit=mm"
     }
 
@@ -110,7 +126,7 @@ class OpenMeteoProvider : BaseWeatherProvider() {
             )
         }
 
-        // Дневной прогноз: 7 дней
+        // Дневной прогноз: все запрошенные дни (16)
         val dailyDates = daily.getJSONArray("time")
         val dailyMax = daily.getJSONArray("temperature_2m_max")
         val dailyMin = daily.getJSONArray("temperature_2m_min")
@@ -165,7 +181,7 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         56, 57 -> 8
         61 -> 11
         63, 65 -> 12
-        66, 67 -> 10               // Ледяной дождь (было ошибочно 8)
+        66, 67 -> 10               // Ледяной дождь
         71 -> 14
         73, 75 -> 16
         77 -> 13
@@ -205,15 +221,12 @@ class OpenMeteoProvider : BaseWeatherProvider() {
 
     /**
      * "2026-11-26T14:00" — локальное время локации без указания зоны.
-     * Парсим как UTC и вычитаем utc_offset -> получаем настоящий Unix ms.
+     * Парсим как UTC и вычитаем utc_offset -> настоящий Unix ms.
      */
     private fun parseLocalIso(iso: String, offsetMs: Long): Long {
         if (iso.isBlank()) return 0L
         return try {
-            val pattern = if (iso.length > 16) "yyyy-MM-dd'T'HH:mm:ss" else "yyyy-MM-dd'T'HH:mm"
-            val sdf = SimpleDateFormat(pattern, Locale.US)
-            sdf.timeZone = TimeZone.getTimeZone("UTC")
-            (sdf.parse(iso)?.time ?: 0L) - offsetMs
+            LocalDateTime.parse(iso, isoLocal).toInstant(ZoneOffset.UTC).toEpochMilli() - offsetMs
         } catch (e: Exception) {
             0L
         }
@@ -222,9 +235,7 @@ class OpenMeteoProvider : BaseWeatherProvider() {
     /** "2026-11-26" -> начало локального дня локации в Unix ms. */
     private fun parseLocalDate(date: String, offsetMs: Long): Long {
         return try {
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            sdf.timeZone = TimeZone.getTimeZone("UTC")
-            (sdf.parse(date)?.time ?: 0L) - offsetMs
+            LocalDate.parse(date).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() - offsetMs
         } catch (e: Exception) {
             0L
         }
