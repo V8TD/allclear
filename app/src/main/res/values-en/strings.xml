@@ -55,7 +55,7 @@
     <string name="cond_clear">Clear</string>
     <string name="cond_fair">Mostly clear</string>
     <string name="cond_cloudy">Cloudy</string>
-    <string name="cond_partly">Partly cloudy</string>
+    <string name="cond_partly">Partly</string>
     <string name="cond_overcast">Overcast</string>
     <string name="cond_thunder">Thunderstorm</string>
     <string name="cond_sleet">Sleet</string>
