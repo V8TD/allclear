@@ -13,6 +13,7 @@ import androidx.viewpager2.widget.ViewPager2
 import com.v8td.allclear.R
 import com.v8td.allclear.data.City
 import com.v8td.allclear.data.CityStore
+import com.v8td.allclear.data.OpenMeteoProvider
 import com.v8td.allclear.data.WeatherRepository
 import com.v8td.allclear.databinding.ActivityMainBinding
 import com.v8td.allclear.util.AppSettings
@@ -26,8 +27,8 @@ import kotlinx.coroutines.launch
  *
  * У внутреннего RecyclerView ViewPager2 выключены анимации изменений —
  * иначе при обновлении данных видны две копии страницы («призраки»).
- * Статус «данные устарели» берётся из результата запроса (WeatherResult),
- * а не из общей настройки — ложные тосты для соседних городов исключены.
+ * Статус «данные устарели» берётся из результата запроса (WeatherResult).
+ * При пустом ответе тост показывает причину (временная диагностика).
  */
 class MainActivity : AppCompatActivity() {
 
@@ -170,13 +171,17 @@ class MainActivity : AppCompatActivity() {
                 if (position == binding.cityPager.currentItem) {
                     binding.pullRefresh.finishRefresh()
                     if (result.data == null) {
-                        Toast.makeText(this@MainActivity, R.string.network_error, Toast.LENGTH_SHORT).show()
+                        // Временная диагностика: показываем причину пустого ответа.
+                        val debug = OpenMeteoProvider.lastDebugError
+                        val text = getString(R.string.network_error) +
+                            (result.error?.let { ": $it" } ?: "") +
+                            (debug?.let { " [$it]" } ?: "")
+                        Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
                     } else if (result.isStale) {
                         Toast.makeText(this@MainActivity, R.string.stale_data_notice, Toast.LENGTH_SHORT).show()
                     }
                 }
             } finally {
-                // Убираем только свою задачу: чужой перезапуск не трогаем.
                 if (loadJobs[city.id] === coroutineContext[Job]) loadJobs.remove(city.id)
             }
         }
