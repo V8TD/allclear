@@ -11,8 +11,18 @@
     <!-- Состояния -->
     <string name="no_data">—</string>
     <string name="updated_just_now">Обновлено только что</string>
-    <string name="updated_min_ago">Обновлено %1$d мин назад</string>
-    <string name="updated_hours_ago">Обновлено %1$d ч назад</string>
+    <plurals name="updated_min_ago">
+        <item quantity="one">Обновлено %1$d минуту назад</item>
+        <item quantity="few">Обновлено %1$d минуты назад</item>
+        <item quantity="many">Обновлено %1$d минут назад</item>
+        <item quantity="other">Обновлено %1$d минуты назад</item>
+    </plurals>
+    <plurals name="updated_hours_ago">
+        <item quantity="one">Обновлено %1$d час назад</item>
+        <item quantity="few">Обновлено %1$d часа назад</item>
+        <item quantity="many">Обновлено %1$d часов назад</item>
+        <item quantity="other">Обновлено %1$d часа назад</item>
+    </plurals>
     <string name="location_permission_needed">Нужно разрешение на местоположение</string>
     <string name="location_unavailable">Не удалось определить местоположение</string>
     <string name="network_error">Нет свежих данных</string>
