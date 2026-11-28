@@ -13,7 +13,6 @@ import com.v8td.allclear.data.WeatherData
 import com.v8td.allclear.databinding.PageCityBinding
 import com.v8td.allclear.util.WeatherFormat
 import java.util.Calendar
-import kotlin.math.abs
 
 /**
  * Страницы городов для ViewPager2.
@@ -56,7 +55,7 @@ class CityPagerAdapter(
         return holder.binding.scrollContent.canScrollVertically(-1)
     }
 
-    /** Какая страница видима и активно ли приложение — сцена и живые иконки. */
+    /** Какая страница видима и активно ли приложение — сцена, иконки, дуга солнца. */
     fun setActivePage(position: Int, isResumed: Boolean) {
         activePosition = position
         resumed = isResumed
@@ -65,6 +64,9 @@ class CityPagerAdapter(
             val live = pos == position && isResumed
             holder.binding.sceneView.setRunning(live)
             holder.binding.hourlyStrip.setAnimating(live)
+            // Точка на дуге солнца считается по текущему времени: при возврате
+            // в приложение (даже из кэша) пересчитываем её положение.
+            holder.binding.sunArcView.invalidate()
         }
     }
 
@@ -86,6 +88,7 @@ class CityPagerAdapter(
         val live = holder.bindingAdapterPosition == activePosition && resumed
         holder.binding.sceneView.setRunning(live)
         holder.binding.hourlyStrip.setAnimating(live)
+        holder.binding.sunArcView.invalidate()
     }
 
     override fun onViewDetachedFromWindow(holder: PageHolder) {
