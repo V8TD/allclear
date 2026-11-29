@@ -24,6 +24,7 @@ import kotlin.math.max
  Дни недели — короткие (Пн, Вт…), без многоточий.
  Виброотклик на краях прокрутки — системный VIRTUAL_KEY
  (проверено на Poco X6 Pro: лёгкий чёткий тик, как переключатели Q-battery).
+ Стрелка-подсказка у заголовка карточки показывает направление продолжения ленты.
 */
 class CityPagerAdapter(
 private val context: Context
@@ -179,12 +180,28 @@ RecyclerView.ViewHolder(binding.root) {
       binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
   }
 
+  /** Направление стрелки-подсказки по текущему положению ленты. */
+  private fun refreshHint(hsv: HorizontalScrollView, hint: ScrollHintArrowView) {
+      val maxScroll = max(0, (hsv.getChildAt(0)?.width ?: 0) - hsv.width)
+      if (maxScroll <= 0) {
+          hint.visibility = View.GONE
+          return
+      }
+      hint.visibility = View.VISIBLE
+      val x = hsv.scrollX
+      hint.mode = when {
+          x <= 0 -> 0
+          x >= maxScroll - 1 -> 2
+          else -> 1
+      }
+  }
+
   private fun setupScrollHaptics() {
       if (scrollListenersAttached) return
       scrollListenersAttached = true
       val haptic = { triggerEdgeHaptic() }
 
-      fun attachHorizontal(hsv: HorizontalScrollView) {
+      fun attachHorizontal(hsv: HorizontalScrollView, hint: ScrollHintArrowView) {
           var leftNotified = false
           var rightNotified = false
           hsv.setOnScrollChangeListener { v, scrollX, _, _, _ ->
@@ -197,7 +214,10 @@ RecyclerView.ViewHolder(binding.root) {
 
               if (isRight && !rightNotified) { haptic(); rightNotified = true }
               else if (!isRight) rightNotified = false
+
+              refreshHint(hsv, hint)
           }
+          hsv.post { refreshHint(hsv, hint) }
       }
 
       fun attachVertical(sv: ScrollView) {
@@ -216,8 +236,8 @@ RecyclerView.ViewHolder(binding.root) {
           }
       }
 
-      attachHorizontal(binding.hourlyScroll)
-      attachHorizontal(binding.dailyScroll)
+      attachHorizontal(binding.hourlyScroll, binding.hourlyHint)
+      attachHorizontal(binding.dailyScroll, binding.dailyHint)
       attachVertical(binding.scrollContent)
   }
 
