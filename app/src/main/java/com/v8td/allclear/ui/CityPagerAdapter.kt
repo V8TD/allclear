@@ -173,7 +173,7 @@ RecyclerView.ViewHolder(binding.root) {
 
   /**
    Приглушённый системный тик на краю прокрутки.
-   API 30+: композиция PRIMITIVE_TICK с scale 0.4 (тише полного тика).
+   API 30+: композиция PRIMITIVE_TICK с scale 0.2 (тише полного тика).
    API 29: запасной обычный EFFECT_TICK.
   */
   private fun triggerEdgeHaptic(ctx: Context) {
