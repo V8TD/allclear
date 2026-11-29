@@ -1,15 +1,11 @@
 package com.v8td.allclear.ui
 import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
-import android.widget.Toast
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.v8td.allclear.R
@@ -26,8 +22,8 @@ import kotlin.math.max
  Прогнозы — горизонтальные ленты WM8; в почасовой ленте между часами
  вставляются колонки-маркеры восхода и заката (как в WM8).
  Дни недели — короткие (Пн, Вт…), без многоточий.
- ВРЕМЕННАЯ ДИАГНОСТИКА ВИБРО: долгое нажатие на название города
- переключает режим (0..3), тост показывает текущий режим.
+ Виброотклик на краях прокрутки — системный VIRTUAL_KEY
+ (проверено на Poco X6 Pro: лёгкий чёткий тик, как переключатели Q-battery).
 */
 class CityPagerAdapter(
 private val context: Context
@@ -38,9 +34,6 @@ private val holders = mutableMapOf<Int, PageHolder>()
 private var activePosition = 0
 private var resumed = false
 private var diagnosticText: String? = null
-// --- ВРЕМЕННАЯ ДИАГНОСТИКА ВИБРО (общая для всех страниц) ---
-private var hapticMode = 0
-private var modeReported = -1
  init {
 setHasStableIds(true)
 }
@@ -175,63 +168,15 @@ RecyclerView.ViewHolder(binding.root) {
 
   init {
       setupScrollHaptics()
-      // ВРЕМЕННО: долгое нажатие на название города переключает режим вибро.
-      binding.textCity.setOnLongClickListener {
-          cycleHapticMode()
-          true
-      }
   }
 
-  // --- ВРЕМЕННАЯ ДИАГНОСТИКА ВИБРО ---
-  private fun cycleHapticMode() {
-      hapticMode = (hapticMode + 1) % 4
-      reportMode()
-  }
-
-  private fun reportMode() {
-      modeReported = hapticMode
-      val msg = when (hapticMode) {
-          0 -> if (primitivesSupported()) "Вибро 0: тик приглушён 0.2"
-               else "Вибро 0: запасной полный тик"
-          1 -> "Вибро 1: системный CLOCK_TICK"
-          2 -> "Вибро 2: системный VIRTUAL_KEY"
-          else -> "Вибро 3: ручной 20мс сила 60"
-      }
-      Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-  }
-
-  private fun primitivesSupported(): Boolean {
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-      val v = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return false
-      return v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)
-  }
-
+  /**
+   Лёгкий чёткий тик на краю прокрутки — системный UI-канал
+   (тот же, что у переключателей и ползунков). Сила настроена
+   производителем телефона, разрешение VIBRATE не нужно.
+  */
   private fun triggerEdgeHaptic() {
-      if (modeReported != hapticMode) reportMode()
-      when (hapticMode) {
-          0 -> {
-              val vib = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-              if (vib?.hasVibrator() == true) {
-                  if (primitivesSupported()) {
-                      vib.vibrate(
-                          VibrationEffect.startComposition()
-                              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.2f)
-                              .compose()
-                      )
-                  } else {
-                      vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-                  }
-              }
-          }
-          1 -> binding.root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-          2 -> binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-          3 -> {
-              val vib = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-              if (vib?.hasVibrator() == true) {
-                  vib.vibrate(VibrationEffect.createOneShot(20L, 60))
-              }
-          }
-      }
+      binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
   }
 
   private fun setupScrollHaptics() {
