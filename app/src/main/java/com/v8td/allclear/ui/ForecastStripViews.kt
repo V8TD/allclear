@@ -272,17 +272,27 @@ canvas.drawText(c.date, x, 136f * d, textSmall)
 if (animating) postInvalidateOnAnimation()
 }
 }
-/** ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8: день / дата / иконка / описание / кривые макс и мин / % + капля. */
+/**
+ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8: день / дата / иконка / описание / кривые макс и мин / % + капля.
+Ширина колонки подбирается так, чтобы ровно 5 дней помещались от края до края.
+*/
 class DailyStripView @JvmOverloads constructor(
 context: Context,
 attrs: AttributeSet? = null
 ) : StripView(context, attrs) {
-override val colW = 72f * d
+override var colW = 72f * d
 override val stripH = 210f * d
 private var cols: List<DailyColumn> = emptyList()
 private var ysMax = FloatArray(0)
 private var ysMin = FloatArray(0)
 private val dropPath = Path()
+override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+// Ширина видимой области (карточки) делится на 5 колонок.
+val viewport = (parent as? View)?.width?.takeIf { it > 0 }
+?: (resources.displayMetrics.widthPixels - (20f * d).toInt())
+colW = viewport / 5f
+super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+}
 fun setData(list: List<DailyColumn>) {
 cols = list
 columns = list.size
@@ -342,5 +352,57 @@ canvas.drawText(probText, x, 202f * d, textSmall)
 canvas.drawText("—", x, 202f * d, textSmall)
 }
 }
+}
+}
+/**
+Стрелка-подсказка прокрутки ленты возле заголовка карточки.
+mode 0 = вправо (есть продолжение справа), 1 = двусторонняя (середина),
+2 = влево (дошли до конца). Если лента помещается целиком — вид скрыт.
+Без аллокаций в onDraw.
+*/
+class ScrollHintArrowView @JvmOverloads constructor(
+context: Context,
+attrs: AttributeSet? = null
+) : View(context, attrs) {
+private val d = resources.displayMetrics.density
+private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+private val path = Path()
+var mode = 0
+set(v) {
+if (field != v) {
+field = v
+invalidate()
+}
+}
+init {
+paint.style = Paint.Style.STROKE
+paint.strokeWidth = 1.6f * d
+paint.strokeCap = Paint.Cap.ROUND
+paint.strokeJoin = Paint.Join.ROUND
+paint.color = 0xFF78909C.toInt()
+}
+override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+val s = (16f * d).toInt()
+setMeasuredDimension(resolveSize(s, widthMeasureSpec), resolveSize(s, heightMeasureSpec))
+}
+override fun onDraw(canvas: Canvas) {
+val cx = width / 2f
+val cy = height / 2f
+val w = 3.5f * d
+val h = 4f * d
+path.reset()
+if (mode == 0 || mode == 1) {
+val x = if (mode == 1) cx + 2.5f * d else cx
+path.moveTo(x - w, cy - h)
+path.lineTo(x, cy)
+path.lineTo(x - w, cy + h)
+}
+if (mode == 2 || mode == 1) {
+val x = if (mode == 1) cx - 2.5f * d else cx
+path.moveTo(x + w, cy - h)
+path.lineTo(x, cy)
+path.lineTo(x + w, cy + h)
+}
+canvas.drawPath(path, paint)
 }
 }
