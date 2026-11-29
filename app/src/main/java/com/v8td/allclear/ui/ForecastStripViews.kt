@@ -252,94 +252,95 @@ drawSunMarker(canvas, i, ys[i] - 10f * d, rise = c.marker == 1)
 }
 }
 drawCurve(canvas, ys, 0xFF4FC3F7.toInt())
- val t = SystemClock.uptimeMillis() / 1000f
-  for (i in cols.indices) {
-      val c = cols[i]
-      val x = cx(i)
-      if (c.marker == 0) {
-          // Иконка в каждой колонке; лёгкий живой дрейф, свой у каждой.
-          val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
-          val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
-          drawIcon(canvas, i, 98f * d, 22f * d, dx, dy)
-      }
-      textValue.color = 0xFFECEFF1.toInt()
-      canvas.drawText(c.time, x, 122f * d, textValue)
-      if (c.date != null) {
-          textSmall.color = 0xFF78909C.toInt()
-          canvas.drawText(c.date, x, 136f * d, textSmall)
-      }
-  }
-  if (animating) postInvalidateOnAnimation()
+val t = SystemClock.uptimeMillis() / 1000f
+for (i in cols.indices) {
+val c = cols[i]
+val x = cx(i)
+if (c.marker == 0) {
+// Иконка в каждой колонке; лёгкий живой дрейф, свой у каждой.
+val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
+val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
+drawIcon(canvas, i, 98f * d, 22f * d, dx, dy)
+}
+textValue.color = 0xFFECEFF1.toInt()
+canvas.drawText(c.time, x, 122f * d, textValue)
+if (c.date != null) {
+textSmall.color = 0xFF78909C.toInt()
+canvas.drawText(c.date, x, 136f * d, textSmall)
 }
 }
-/** ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8: день / дата / иконка / описание / кривые макс и мин / %. */
+if (animating) postInvalidateOnAnimation()
+}
+}
+/** ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8: день / дата / иконка / описание / кривые макс и мин / % + капля. */
 class DailyStripView @JvmOverloads constructor(
 context: Context,
 attrs: AttributeSet? = null
 ) : StripView(context, attrs) {
 override val colW = 72f * d
- override val stripH = 210f * d
- private var cols: List<DailyColumn> = emptyList()
- private var ysMax = FloatArray(0)
- private var ysMin = FloatArray(0)
- private val dropPath = Path()
- fun setData(list: List<DailyColumn>) {
-     cols = list
-     columns = list.size
-     loadIcons(list.map { it.iconRes })
-     var mnMax = Double.MAX_VALUE; var mxMax = -Double.MAX_VALUE
-     var mnMin = Double.MAX_VALUE; var mxMin = -Double.MAX_VALUE
-     for (c in list) {
-         mnMax = min(mnMax, c.max); mxMax = max(mxMax, c.max)
-         mnMin = min(mnMin, c.min); mxMin = max(mxMin, c.min)
-     }
-     if (list.isEmpty()) { mnMax = 0.0; mxMax = 1.0; mnMin = 0.0; mxMin = 1.0 }
-     if (mxMax - mnMax < 1.0) { mnMax -= 1.0; mxMax += 1.0 }
-     if (mxMin - mnMin < 1.0) { mnMin -= 1.0; mxMin += 1.0 }
-     ysMax = FloatArray(list.size) { i -> bandY(list[i].max, mnMax, mxMax, 100f * d, 128f * d) }
-     ysMin = FloatArray(list.size) { i -> bandY(list[i].min, mnMin, mxMin, 152f * d, 180f * d) }
-     requestLayout()
-     invalidate()
- }
- override fun onDraw(canvas: Canvas) {
-     if (cols.isEmpty()) return
-     for (i in cols.indices) {
-         val c = cols[i]
-         val x = cx(i)
-         textValue.color = if (i < 2) 0xFF4FC3F7.toInt() else 0xFFECEFF1.toInt()
-         canvas.drawText(c.day, x, 18f * d, textValue)
-         textSmall.color = 0xFF78909C.toInt()
-         canvas.drawText(c.date, x, 32f * d, textSmall)
-         drawIcon(canvas, i, 52f * d, 26f * d)
-         textSmall.color = 0xFFB0BEC5.toInt()
-         canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 78f * d, textSmall)
-         textTemp.color = 0xFFECEFF1.toInt()
-         canvas.drawText(tempLabel(c.max), x, ysMax[i] - 6f * d, textTemp)
-         textTemp.color = 0xFFB0BEC5.toInt()
-         canvas.drawText(tempLabel(c.min), x, ysMin[i] + 14f * d, textTemp)
-     }
-     drawCurve(canvas, ysMax, 0xFFFF9800.toInt())
-     drawCurve(canvas, ysMin, 0xFF4FC3F7.toInt())
-     for (i in cols.indices) {
-         val c = cols[i]
-         val x = cx(i)
-         textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-         if (c.prob != null) {
-             val probText = "${c.prob}%"
-             val textW = textSmall.measureText(probText)
-             val dropX = x + textW / 2f + 6f * d
-             val dropY = 200f * d
-             val r = 3f * d
-             dropPath.reset()
-             dropPath.moveTo(dropX, dropY - r * 1.2f)
-             dropPath.cubicTo(dropX + r, dropY - r * 0.2f, dropX + r, dropY + r * 0.8f, dropX, dropY + r)
-             dropPath.cubicTo(dropX - r, dropY + r * 0.8f, dropX - r, dropY - r * 0.2f, dropX, dropY - r * 1.2f)
-             dropPath.close()
-             canvas.drawPath(dropPath, textSmall)
-             canvas.drawText(probText, x, 202f * d, textSmall)
-         } else {
-             canvas.drawText("—", x, 202f * d, textSmall)
-         }
-     }
- }
+override val stripH = 210f * d
+private var cols: List<DailyColumn> = emptyList()
+private var ysMax = FloatArray(0)
+private var ysMin = FloatArray(0)
+private val dropPath = Path()
+fun setData(list: List<DailyColumn>) {
+cols = list
+columns = list.size
+loadIcons(list.map { it.iconRes })
+var mnMax = Double.MAX_VALUE; var mxMax = -Double.MAX_VALUE
+var mnMin = Double.MAX_VALUE; var mxMin = -Double.MAX_VALUE
+for (c in list) {
+mnMax = min(mnMax, c.max); mxMax = max(mxMax, c.max)
+mnMin = min(mnMin, c.min); mxMin = max(mxMin, c.min)
+}
+if (list.isEmpty()) { mnMax = 0.0; mxMax = 1.0; mnMin = 0.0; mxMin = 1.0 }
+if (mxMax - mnMax < 1.0) { mnMax -= 1.0; mxMax += 1.0 }
+if (mxMin - mnMin < 1.0) { mnMin -= 1.0; mxMin += 1.0 }
+ysMax = FloatArray(list.size) { i -> bandY(list[i].max, mnMax, mxMax, 100f * d, 128f * d) }
+ysMin = FloatArray(list.size) { i -> bandY(list[i].min, mnMin, mxMin, 152f * d, 180f * d) }
+requestLayout()
+invalidate()
+}
+override fun onDraw(canvas: Canvas) {
+if (cols.isEmpty()) return
+for (i in cols.indices) {
+val c = cols[i]
+val x = cx(i)
+textValue.color = if (i < 2) 0xFF4FC3F7.toInt() else 0xFFECEFF1.toInt()
+canvas.drawText(c.day, x, 18f * d, textValue)
+textSmall.color = 0xFF78909C.toInt()
+canvas.drawText(c.date, x, 32f * d, textSmall)
+drawIcon(canvas, i, 52f * d, 26f * d)
+textSmall.color = 0xFFB0BEC5.toInt()
+canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 78f * d, textSmall)
+textTemp.color = 0xFFECEFF1.toInt()
+canvas.drawText(tempLabel(c.max), x, ysMax[i] - 6f * d, textTemp)
+textTemp.color = 0xFFB0BEC5.toInt()
+canvas.drawText(tempLabel(c.min), x, ysMin[i] + 14f * d, textTemp)
+}
+drawCurve(canvas, ysMax, 0xFFFF9800.toInt())
+drawCurve(canvas, ysMin, 0xFF4FC3F7.toInt())
+for (i in cols.indices) {
+val c = cols[i]
+val x = cx(i)
+textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
+if (c.prob != null) {
+val probText = "${c.prob}%"
+val textW = textSmall.measureText(probText)
+// Капля вдвое крупнее прежней (r 6dp); отступ 9dp keeps зазор до цифр.
+val dropX = x + textW / 2f + 9f * d
+val dropY = 198f * d
+val r = 6f * d
+dropPath.reset()
+dropPath.moveTo(dropX, dropY - r * 1.2f)
+dropPath.cubicTo(dropX + r, dropY - r * 0.2f, dropX + r, dropY + r * 0.8f, dropX, dropY + r)
+dropPath.cubicTo(dropX - r, dropY + r * 0.8f, dropX - r, dropY - r * 0.2f, dropX, dropY - r * 1.2f)
+dropPath.close()
+canvas.drawPath(dropPath, textSmall)
+canvas.drawText(probText, x, 202f * d, textSmall)
+} else {
+canvas.drawText("—", x, 202f * d, textSmall)
+}
+}
+}
 }
