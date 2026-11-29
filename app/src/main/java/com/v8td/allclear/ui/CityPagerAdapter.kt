@@ -24,7 +24,7 @@ import kotlin.math.max
  Прогнозы — горизонтальные ленты WM8; в почасовой ленте между часами
  вставляются колонки-маркеры восхода и заката (как в WM8).
  Дни недели — короткие (Пн, Вт…), без многоточий.
- Виброотклик на краях прокрутки — приглушённый системный тик (scale 0.4).
+ Виброотклик на краях прокрутки — приглушённый системный тик (scale 0.2).
 */
 class CityPagerAdapter(
 private val context: Context
@@ -184,7 +184,7 @@ RecyclerView.ViewHolder(binding.root) {
       ) {
           vibrator.vibrate(
               VibrationEffect.startComposition()
-                  .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.4f)
+                  .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.2f)
                   .compose()
           )
       } else {
