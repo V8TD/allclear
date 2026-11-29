@@ -1,5 +1,6 @@
 package com.v8td.allclear.ui
 import android.content.Context
+import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.LayoutInflater
@@ -23,7 +24,7 @@ import kotlin.math.max
  Прогнозы — горизонтальные ленты WM8; в почасовой ленте между часами
  вставляются колонки-маркеры восхода и заката (как в WM8).
  Дни недели — короткие (Пн, Вт…), без многоточий.
- Виброотклик на краях прокрутки — системный EFFECT_TICK (API 29+).
+ Виброотклик на краях прокрутки — приглушённый системный тик (scale 0.4).
 */
 class CityPagerAdapter(
 private val context: Context
@@ -170,10 +171,23 @@ RecyclerView.ViewHolder(binding.root) {
       setupScrollHaptics()
   }
 
-  /** Системный тик на краю прокрутки. API 29+, без веток по версии. */
+  /**
+   Приглушённый системный тик на краю прокрутки.
+   API 30+: композиция PRIMITIVE_TICK с scale 0.4 (тише полного тика).
+   API 29: запасной обычный EFFECT_TICK.
+  */
   private fun triggerEdgeHaptic(ctx: Context) {
-      val vibrator = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-      if (vibrator?.hasVibrator() == true) {
+      val vibrator = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+      if (!vibrator.hasVibrator()) return
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+          vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)
+      ) {
+          vibrator.vibrate(
+              VibrationEffect.startComposition()
+                  .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.4f)
+                  .compose()
+          )
+      } else {
           vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
       }
   }
