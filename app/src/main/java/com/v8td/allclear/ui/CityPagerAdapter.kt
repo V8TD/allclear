@@ -35,6 +35,7 @@ private val weatherMap = mutableMapOf<String, WeatherData?>()
 private val holders = mutableMapOf<Int, PageHolder>()
 private var activePosition = 0
 private var resumed = false
+private var diagnosticText: String? = null
  init {
 setHasStableIds(true)
 }
@@ -64,6 +65,12 @@ val live = pos == position && isResumed
 holder.binding.sceneView.setRunning(live)
 holder.binding.hourlyStrip.setAnimating(live)
 }
+}
+ /** Диагностика от репозитория: показывается в textAsOf при отсутствии данных. */
+fun setDiagnostic(text: String?) {
+diagnosticText = text
+val holder = holders[activePosition] ?: return
+holder.binding.textAsOf.text = text ?: ""
 }
  override fun getItemCount(): Int = cities.size
  override fun getItemId(position: Int): Long = cities[position].id.hashCode().toLong()
@@ -194,7 +201,7 @@ RecyclerView.ViewHolder(binding.root) {
           var leftNotified = false
           var rightNotified = false
           hsv.setOnScrollChangeListener { v, scrollX, _, _, _ ->
-              val maxScroll = max(0, v.getChildAt(0).width - v.width)
+              val maxScroll = max(0, (v as ViewGroup).getChildAt(0).width - v.width)
               val isLeft = scrollX <= 0
               val isRight = scrollX >= maxScroll - 1
 
@@ -210,7 +217,7 @@ RecyclerView.ViewHolder(binding.root) {
           var topNotified = false
           var bottomNotified = false
           sv.setOnScrollChangeListener { v, _, scrollY, _, _ ->
-              val maxScroll = max(0, v.getChildAt(0).height - v.height)
+              val maxScroll = max(0, (v as ViewGroup).getChildAt(0).height - v.height)
               val isTop = scrollY <= 0
               val isBottom = scrollY >= maxScroll - 1
 
@@ -252,7 +259,7 @@ RecyclerView.ViewHolder(binding.root) {
          b.sunArcView.setSunTimes(0L, 0L)
          tilesAdapter.submit(null)
          bindAstronomy(null)
-         b.textAsOf.text = ""
+         b.textAsOf.text = diagnosticText ?: ""
          return
      }
 
