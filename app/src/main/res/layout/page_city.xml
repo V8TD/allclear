@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ДВА СЛОЯ + КРЮКИ (комплект B).
+<!-- ДВА СЛОЯ + КРЮКИ.
      Слой 1: headerBlock — живая сцена, закреплена фоном вверху.
      Слой 2: scrollContent — прозрачная прокрутка с колодой плашек cardsDeck;
-             прозрачный спейсер cardsSpacer высотой с шапку = «крюки»:
-             в покое верх плашек лежит ровно на низе сцены.
-     Слой 3 (служебный): sceneTouchZone — невидимая зона поверх сцены в покое:
-             толчок вверх по сцене = сцена сжимается и тянет плашки (крюки держат);
-             тяга вниз = перехватывает PullRefreshLayout (едет вся конструкция).
-     При прокрутке плашек вверх зона прячется — плашки скользят поверх сцены сами.
-     Резина на упорах — штатная Android 12+ (overScrollMode задаётся из кода). -->
+             прозрачный спейсер cardsSpacer высотой с шапку = «крюки».
+     Слой 3 (служебный): sceneTouchZone — невидимая зона поверх сцены в покое.
+     Мини-строка: ЧЕТЫРЕ МАТОВЫЕ СКРУГЛЁННЫЕ ПЛАШКИ (настраиваемые долгим тапом),
+     по умолчанию ветер / влажность / давление / УФ-индекс. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pageRoot"
     android:layout_width="match_parent"
@@ -87,137 +84,151 @@
                 android:textAppearance="@style/TextAppearance.AllClear.Caption" />
         </LinearLayout>
 
-        <!-- Мини-строка из 4 показателей на сцене, как в WM8. -->
+        <!-- Мини-строка: 4 матовые скруглённые плашки. Долгий тап = выбор показателя. -->
         <LinearLayout
+            android:id="@+id/miniRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
             android:layout_marginStart="10dp"
             android:layout_marginEnd="10dp"
             android:layout_marginBottom="8dp"
-            android:orientation="horizontal"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp">
+            android:orientation="horizontal">
 
             <LinearLayout
+                android:id="@+id/miniTile0"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_mini_tile"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp">
+                android:paddingStart="4dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="6dp">
 
                 <TextView
-                    android:id="@+id/miniWindLabel"
+                    android:id="@+id/miniLabel0"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="@string/wind"
                     android:textAppearance="@style/TextAppearance.AllClear.TileLabel" />
 
                 <TextView
-                    android:id="@+id/miniWind"
+                    android:id="@+id/miniValue0"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="@string/no_data"
                     android:textColor="@color/white"
                     android:textSize="16sp" />
             </LinearLayout>
 
-            <View
-                android:layout_width="1dp"
-                android:layout_height="match_parent"
-                android:background="@color/card_divider" />
-
             <LinearLayout
+                android:id="@+id/miniTile1"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_mini_tile"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp">
+                android:paddingStart="4dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="6dp">
 
                 <TextView
+                    android:id="@+id/miniLabel1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="@string/humidity"
                     android:textAppearance="@style/TextAppearance.AllClear.TileLabel" />
 
                 <TextView
-                    android:id="@+id/miniHumidity"
+                    android:id="@+id/miniValue1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="@string/no_data"
                     android:textColor="@color/white"
                     android:textSize="16sp" />
             </LinearLayout>
 
-            <View
-                android:layout_width="1dp"
-                android:layout_height="match_parent"
-                android:background="@color/card_divider" />
-
             <LinearLayout
+                android:id="@+id/miniTile2"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_mini_tile"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp">
+                android:paddingStart="4dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="6dp">
 
                 <TextView
+                    android:id="@+id/miniLabel2"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="@string/pressure"
                     android:textAppearance="@style/TextAppearance.AllClear.TileLabel" />
 
                 <TextView
-                    android:id="@+id/miniPressure"
+                    android:id="@+id/miniValue2"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="@string/no_data"
                     android:textColor="@color/white"
                     android:textSize="16sp" />
             </LinearLayout>
 
-            <View
-                android:layout_width="1dp"
-                android:layout_height="match_parent"
-                android:background="@color/card_divider" />
-
             <LinearLayout
+                android:id="@+id/miniTile3"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:background="@drawable/bg_mini_tile"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp">
+                android:paddingStart="4dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="6dp">
 
                 <TextView
+                    android:id="@+id/miniLabel3"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"
-                    android:text="@string/feels_like"
+                    android:ellipsize="end"
+                    android:text="@string/mini_uv"
                     android:textAppearance="@style/TextAppearance.AllClear.TileLabel" />
 
                 <TextView
-                    android:id="@+id/miniFeels"
+                    android:id="@+id/miniValue3"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="@string/no_data"
                     android:textColor="@color/white"
                     android:textSize="16sp" />
