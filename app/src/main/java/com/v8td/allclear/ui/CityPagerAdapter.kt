@@ -33,6 +33,8 @@ import kotlin.math.max
  * (проверено на Poco X6 Pro: лёгкий чёткий тик, как переключатели Q-battery).
  * Сжатие-пружина на упорах (EdgeSpring): ленты — левый/правый край,
  * страница — только нижний край (верх занят потягиванием).
+ * Живой дрейф иконок — в ОБЕИХ лентах, только на видимой странице
+ * активного приложения; иначе полностью остановлен.
  * Стрелка-подсказка у заголовка карточки показывает направление продолжения ленты.
  * Мини-строка: значение = цифра крупно + единица мелко (spannable), как в WM8.
  * Шапка: регион мелко сверху → город крупно (поднят) → район мелко под городом.
@@ -75,7 +77,7 @@ class CityPagerAdapter(
         return holder.binding.scrollContent.canScrollVertically(-1)
     }
 
-    /** Какая страница видима и активно ли приложение — сцена и живые иконки. */
+    /** Какая страница видима и активно ли приложение — сцена и живые иконки обеих лент. */
     fun setActivePage(position: Int, isResumed: Boolean) {
         activePosition = position
         resumed = isResumed
@@ -84,6 +86,7 @@ class CityPagerAdapter(
             val live = pos == position && isResumed
             holder.binding.sceneView.setRunning(live)
             holder.binding.hourlyStrip.setAnimating(live)
+            holder.binding.dailyStrip.setAnimating(live)
         }
     }
 
@@ -112,12 +115,14 @@ class CityPagerAdapter(
         val live = holder.bindingAdapterPosition == activePosition && resumed
         holder.binding.sceneView.setRunning(live)
         holder.binding.hourlyStrip.setAnimating(live)
+        holder.binding.dailyStrip.setAnimating(live)
     }
 
     override fun onViewDetachedFromWindow(holder: PageHolder) {
         holders.remove(holder.bindingAdapterPosition)
         holder.binding.sceneView.setRunning(false)
         holder.binding.hourlyStrip.setAnimating(false)
+        holder.binding.dailyStrip.setAnimating(false)
         super.onViewDetachedFromWindow(holder)
     }
 
@@ -129,6 +134,7 @@ class CityPagerAdapter(
         val live = position == activePosition && resumed
         holder.binding.sceneView.setRunning(live)
         holder.binding.hourlyStrip.setAnimating(live)
+        holder.binding.dailyStrip.setAnimating(live)
     }
 
     /** Часы + маркеры восхода/заката в хронологическом порядке. */
