@@ -301,8 +301,13 @@ class HourlyStripView @JvmOverloads constructor(
 }
 
 /**
- * ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8: день / дата / иконка / описание / кривые макс и мин / % + капля.
+ * ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8: день / дата / иконка (живая, мягко дрейфует) /
+ * описание / кривые макс и мин / % + капля.
  * Ширина колонки подбирается так, чтобы ровно 5 дней помещались от края до края.
+ * Высота 226dp: строка процентов опущена ниже, чтобы цифра минимума
+ * у самой нижней точки кривой НЕ приближалась к процентам (зазор ~24dp).
+ * Капля уменьшена на ~23% (r 4.6dp).
+ * Анимация дрейфа включается только для видимой страницы активного приложения.
  */
 class DailyStripView @JvmOverloads constructor(
     context: Context,
@@ -310,12 +315,19 @@ class DailyStripView @JvmOverloads constructor(
 ) : StripView(context, attrs) {
 
     override var colW = 72f * d
-    override val stripH = 210f * d
+    override val stripH = 226f * d
 
     private var cols: List<DailyColumn> = emptyList()
     private var ysMax = FloatArray(0)
     private var ysMin = FloatArray(0)
     private val dropPath = Path()
+    private var animating = false
+
+    fun setAnimating(on: Boolean) {
+        if (on == animating) return
+        animating = on
+        if (on) postInvalidateOnAnimation() else invalidate()
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // Ширина видимой области (карточки) делится на 5 колонок.
@@ -346,6 +358,7 @@ class DailyStripView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         if (cols.isEmpty()) return
+        val t = SystemClock.uptimeMillis() / 1000f
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
@@ -353,7 +366,10 @@ class DailyStripView @JvmOverloads constructor(
             canvas.drawText(c.day, x, 18f * d, textValue)
             textSmall.color = 0xFF78909C.toInt()
             canvas.drawText(c.date, x, 32f * d, textSmall)
-            drawIcon(canvas, i, 52f * d, 26f * d)
+            // Лёгкий живой дрейф иконки, свой у каждого дня (как в почасовой).
+            val dx = if (animating) sin(t * 0.8f + i * 0.7f) * 2f * d else 0f
+            val dy = if (animating) sin(t * 1.3f + i * 1.1f) * 1.5f * d else 0f
+            drawIcon(canvas, i, 52f * d, 26f * d, dx, dy)
             textSmall.color = 0xFFB0BEC5.toInt()
             canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 78f * d, textSmall)
             textTemp.color = 0xFFECEFF1.toInt()
@@ -370,21 +386,22 @@ class DailyStripView @JvmOverloads constructor(
             if (c.prob != null) {
                 val probText = "${c.prob}%"
                 val textW = textSmall.measureText(probText)
-                // Капля вдвое крупнее прежней (r 6dp); отступ 9dp держит зазор до цифр.
-                val dropX = x + textW / 2f + 9f * d
-                val dropY = 198f * d
-                val r = 6f * d
+                // Капля уменьшена (~23%): r 4.6dp, отступ 8dp держит зазор до цифр.
+                val dropX = x + textW / 2f + 8f * d
+                val dropY = 214f * d
+                val r = 4.6f * d
                 dropPath.reset()
                 dropPath.moveTo(dropX, dropY - r * 1.2f)
                 dropPath.cubicTo(dropX + r, dropY - r * 0.2f, dropX + r, dropY + r * 0.8f, dropX, dropY + r)
                 dropPath.cubicTo(dropX - r, dropY + r * 0.8f, dropX - r, dropY - r * 0.2f, dropX, dropY - r * 1.2f)
                 dropPath.close()
                 canvas.drawPath(dropPath, textSmall)
-                canvas.drawText(probText, x, 202f * d, textSmall)
+                canvas.drawText(probText, x, 218f * d, textSmall)
             } else {
-                canvas.drawText("—", x, 202f * d, textSmall)
+                canvas.drawText("—", x, 218f * d, textSmall)
             }
         }
+        if (animating) postInvalidateOnAnimation()
     }
 }
 
@@ -394,6 +411,7 @@ class DailyStripView @JvmOverloads constructor(
  * mode 0 = вправо (короткая линия), 1 = двусторонняя (УДЛИНЁННАЯ линия,
  * две стрелки встык), 2 = влево (короткая линия).
  * Если лента помещается целиком — вид скрыт. Без аллокаций в onDraw.
+ * Цвет — тон заголовков карточек (#B0BEC5), контрастнее прежнего.
  */
 class ScrollHintArrowView @JvmOverloads constructor(
     context: Context,
@@ -417,7 +435,7 @@ class ScrollHintArrowView @JvmOverloads constructor(
         paint.strokeWidth = 1.6f * d
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
-        paint.color = 0xFF78909C.toInt()
+        paint.color = 0xFFB0BEC5.toInt()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -453,19 +471,20 @@ class ScrollHintArrowView @JvmOverloads constructor(
 }
 
 /**
- * «Сжатие-пружина» на упорах прокрутки: при удоре о край контент быстро
- * сплющивается к прижатому краю (2–3%) и возвращается с лёгким отскоком
+ * «Сжатие-пружина» на упорах прокрутки: при ударе о край контент быстро
+ * сплющивается к прижатому краю и возвращается с лёгким отскоком
  * (OvershootInterpolator). Pivot — на прижатом крае. Только scale,
  * без пересчёта разметки. Пока анимация идёт, новый удар по краю её
  * НЕ перезапускает — чтобы не было дрожи при «долбёжке» края.
+ * Амплитуда уменьшена по отчёту Виктора: ленты 1.5%, низ страницы 1%.
  * Все настройки эффекта собраны в константах наверху — крутить здесь.
  * Применение: EdgeSpring.squashHorizontal(лента, -1) — левый упор,
  * EdgeSpring.squashHorizontal(лента, +1) — правый упор,
  * EdgeSpring.squashBottom(страница) — нижний упор.
  */
 object EdgeSpring {
-    private const val SQUASH_H = 0.97f    // сжатие горизонтальных лент (3%)
-    private const val SQUASH_V = 0.98f    // сжатие низа страницы (2%)
+    private const val SQUASH_H = 0.985f   // сжатие горизонтальных лент (1.5%)
+    private const val SQUASH_V = 0.99f    // сжатие низа страницы (1%)
     private const val SQUASH_MS = 90L     // длительность сплющивания
     private const val RETURN_MS = 260L    // длительность возврата с отскоком
 
