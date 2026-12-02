@@ -13,7 +13,8 @@ android:layout_height="wrap_content"
 android:orientation="vertical"
 android:paddingBottom="36dp">
 <!-- Шапка: живая сцена только здесь, текст поверх неё.
-Высота 320dp — как у WM8: текущая погода компактнее, плашки выше. -->
+Сцена идёт подложкой под строку состояния (edge-to-edge, как WM8);
+высота шапки и отступ текста добавляются из кода по системным отступам. -->
 <FrameLayout
 android:id="@+id/headerBlock"
 android:layout_width="match_parent"
@@ -23,6 +24,7 @@ android:id="@+id/sceneView"
 android:layout_width="match_parent"
 android:layout_height="match_parent" />
 <LinearLayout
+android:id="@+id/headerText"
 android:layout_width="match_parent"
 android:layout_height="wrap_content"
 android:orientation="vertical"
