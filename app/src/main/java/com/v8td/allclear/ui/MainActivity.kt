@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 тост — короткий (HyperOS обрезает длинные тосты в одну строку).
 Edge-to-edge: сцена шапки идёт подложкой под строку состояния (как WM8);
 системные отступы розданы вручную: кнопки и полоса обновления — ниже иконок.
+Кнопка обновления убрана (обновление — потягиванием); меню — «три точки».
 */
 class MainActivity : AppCompatActivity() {
 private lateinit var binding: ActivityMainBinding
@@ -71,66 +72,68 @@ ViewCompat.setOnApplyWindowInsetsListener(binding.pullRefresh) { v, insets ->
 insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
 insets
 }
- cityStore = CityStore(this)
-  repository = WeatherRepository(this)
-  locationHelper = LocationHelper(this)
-  settings = AppSettings(this)
-  adapter = CityPagerAdapter(this)
-  binding.cityPager.adapter = adapter
-  (binding.cityPager.getChildAt(0) as? RecyclerView)?.let { inner ->
-      inner.itemAnimator = null
-      inner.overScrollMode = View.OVER_SCROLL_NEVER
-  }
-  binding.cityPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-      override fun onPageSelected(position: Int) {
-          adapter.setActivePage(position, resumed)
-          updateIndicator(position)
-          loadWeatherForPage(position)
-          loadWeatherForPage(position + 1)
-          loadWeatherForPage(position - 1)
-      }
-  })
-  binding.pullRefresh.canScrollUp = { adapter.canCurrentPageScrollUp() }
-  binding.pullRefresh.onRefresh = { refreshCurrent(force = true) }
-  binding.btnRefresh.setOnClickListener { refreshCurrent(force = true) }
-  binding.btnMenu.setOnClickListener { view ->
-      PopupMenu(this, view).apply {
-          menu.add(0, 1, 0, R.string.refresh)
-          menu.add(0, 2, 1, R.string.settings)
-          setOnMenuItemClickListener { item ->
-              when (item.itemId) {
-                  1 -> { refreshCurrent(force = true); true }
-                  2 -> {
-                      Toast.makeText(this@MainActivity, R.string.settings, Toast.LENGTH_SHORT).show()
-                      true
-                  }
-                  else -> false
-              }
-          }
-          show()
-      }
-  }
-  WorkScheduler.schedule(this)
-  lifecycleScope.launch {
-      val cities = cityStore.load()
-      if (cities.isNotEmpty()) {
-          showCities(cities)
-          loadWeatherForPage(binding.cityPager.currentItem)
-      } else if (settings.autoLocationEnabled) {
-          if (locationHelper.hasPermission()) {
-              locateAndLoad()
-          } else {
-              permissionLauncher.launch(
-                  arrayOf(
-                      Manifest.permission.ACCESS_FINE_LOCATION,
-                      Manifest.permission.ACCESS_COARSE_LOCATION
-                  )
-              )
-          }
-      } else {
-          showHint(getString(R.string.location_unavailable))
-      }
-  }
+// Обновление — только потягиванием; меню — одна кнопка «три точки» (WM8).
+binding.btnRefresh.visibility = View.GONE
+binding.btnMenu.setImageResource(R.drawable.ic_menu_dots)
+cityStore = CityStore(this)
+repository = WeatherRepository(this)
+locationHelper = LocationHelper(this)
+settings = AppSettings(this)
+adapter = CityPagerAdapter(this)
+binding.cityPager.adapter = adapter
+(binding.cityPager.getChildAt(0) as? RecyclerView)?.let { inner ->
+inner.itemAnimator = null
+inner.overScrollMode = View.OVER_SCROLL_NEVER
+}
+binding.cityPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+override fun onPageSelected(position: Int) {
+adapter.setActivePage(position, resumed)
+updateIndicator(position)
+loadWeatherForPage(position)
+loadWeatherForPage(position + 1)
+loadWeatherForPage(position - 1)
+}
+})
+binding.pullRefresh.canScrollUp = { adapter.canCurrentPageScrollUp() }
+binding.pullRefresh.onRefresh = { refreshCurrent(force = true) }
+binding.btnMenu.setOnClickListener { view ->
+PopupMenu(this, view).apply {
+menu.add(0, 1, 0, R.string.refresh)
+menu.add(0, 2, 1, R.string.settings)
+setOnMenuItemClickListener { item ->
+when (item.itemId) {
+1 -> { refreshCurrent(force = true); true }
+2 -> {
+Toast.makeText(this@MainActivity, R.string.settings, Toast.LENGTH_SHORT).show()
+true
+}
+else -> false
+}
+}
+show()
+}
+}
+WorkScheduler.schedule(this)
+lifecycleScope.launch {
+val cities = cityStore.load()
+if (cities.isNotEmpty()) {
+showCities(cities)
+loadWeatherForPage(binding.cityPager.currentItem)
+} else if (settings.autoLocationEnabled) {
+if (locationHelper.hasPermission()) {
+locateAndLoad()
+} else {
+permissionLauncher.launch(
+arrayOf(
+Manifest.permission.ACCESS_FINE_LOCATION,
+Manifest.permission.ACCESS_COARSE_LOCATION
+)
+)
+}
+} else {
+showHint(getString(R.string.location_unavailable))
+}
+}
 }
 private fun locateAndLoad() {
 showHint(getString(R.string.loading))
