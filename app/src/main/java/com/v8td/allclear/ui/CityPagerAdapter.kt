@@ -1,13 +1,16 @@
 package com.v8td.allclear.ui
 
 import android.content.Context
+import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import androidx.core.view.ViewCompat
@@ -24,25 +27,25 @@ import java.util.Calendar
 import kotlin.math.max
 
 /**
- * Страницы городов для ViewPager2.
- * Стабильные ID — страницы не пересоздаются при обновлении данных.
- * Прогнозы — горизонтальные ленты WM8; в почасовой ленте между часами
- * вставляются колонки-маркеры восхода и заката (как в WM8).
- * Дни недели — короткие (Пн, Вт…), без многоточий.
- * Виброотклик на краях прокрутки — системный VIRTUAL_KEY
- * (проверено на Poco X6 Pro: лёгкий чёткий тик, как переключатели Q-battery).
- * Сжатие-пружина на упорах (EdgeSpring): ленты — левый/правый край,
- * страница — только нижний край (верх занят потягиванием).
- * Живой дрейф иконок — в ОБЕИХ лентах, только на видимой странице
- * активного приложения; иначе полностью остановлен.
- * Стрелка-подсказка у заголовка карточки показывает направление продолжения ленты.
- * ИСПРАВЛЕНО: стрелка пересчитывается при каждой смене размеров ленты и окна
- * (слушатели разметки), поэтому видна С ПЕРВОГО ЗАПУСКА, а не после первой прокрутки.
- * Мини-строка: значение = цифра крупно + единица мелко (spannable), как в WM8.
- * Шапка: регион мелко сверху → город крупно (поднят) → район мелко под городом.
- * Район берётся из имени «Город, Район» (тумблер района), регион — из city.region.
- * Edge-to-edge: шапка = 320dp сцены НИЖЕ строки состояния + сама строка состояния;
- * текст шапки начинается ниже иконок; низ страницы учитывает жестовую полосу.
+ * Страницы городов для ViewPager2. ДВА СЛОЯ + КРЮКИ (комплект B).
+ * Сцена закреплена фоном; плашки (cardsDeck) висят на ней крюками-упорами:
+ * в покое верх плашек = низ сцены (прозрачный спейсер cardsSpacer).
+ * - Толчок ВВЕРХ по сцене (зона sceneTouchZone): сцена сжимается и ровно на
+ *   эту величину тянет плашки за собой — крюки НЕ рвутся, плашки продолжают
+ *   висеть; отпустил — оба слоя пружинят обратно. На прокрутку не влияет.
+ * - Прокрутка ВВЕРХ по плашкам: плашки сходят с крюков и скользят поверх
+ *   сцены сами по себе; сцена не деформируется; зона толчка прячется.
+ * - Тяга ВНИЗ из покоя: перехватывает PullRefreshLayout — едет вся
+ *   конструкция, растягиваются и плашки, и сцена (см. PullRefreshLayout).
+ * Резина на упорах — ШТАТНАЯ Android 12+ (overScrollMode always), на более
+ * старых — never (без свечения). Самописный EdgeSpring удалён.
+ * Вибро-тики VIRTUAL_KEY на упорах, стрелки-подсказки (видны с первого
+ * запуска: пересчёт при смене размеров), живой дрейф иконок обеих лент —
+ * только на видимой странице активного приложения.
+ * Мини-строка: цифра крупно + единица мелко (spannable bigSmall).
+ * Шапка: регион мелко → город крупно → район мелко → температура.
+ * Edge-to-edge: шапка = 320dp + строка состояния; спейсер и зона толчка
+ * получают ту же высоту; низ страницы учитывает жестовую полосу.
  */
 class CityPagerAdapter(
     private val context: Context
@@ -205,16 +208,17 @@ class CityPagerAdapter(
 
         val tilesAdapter = DetailTilesAdapter(context)
         private var scrollListenersAttached = false
+        private val pushCap = 28f * binding.root.resources.displayMetrics.density
 
         init {
             setupScrollHaptics()
             setupInsets()
+            setupScenePush()
         }
 
         /**
-         * Системные отступы: сцена шапки уходит под строку состояния,
-         * поэтому высота шапки = 320dp + строка состояния, текст начинается
-         * ниже иконок, а низ страницы не заезжает под жестовую полосу.
+         * Системные отступы: шапка = 320dp + строка состояния; спейсер крюков
+         * и зона толчка получают ту же высоту; текст ниже иконок; низ — жестовая полоса.
          */
         private fun setupInsets() {
             val dens = binding.root.resources.displayMetrics.density
@@ -222,12 +226,21 @@ class CityPagerAdapter(
             val baseTextTop = (6f * dens).toInt()
             ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                val hb = binding.headerBlock
-                val lp = hb.layoutParams
                 val target = baseHeader + bars.top
-                if (lp.height != target) {
-                    lp.height = target
-                    hb.layoutParams = lp
+                val hb = binding.headerBlock
+                if (hb.layoutParams.height != target) {
+                    hb.layoutParams.height = target
+                    hb.layoutParams = hb.layoutParams
+                }
+                val sp = binding.cardsSpacer
+                if (sp.layoutParams.height != target) {
+                    sp.layoutParams.height = target
+                    sp.layoutParams = sp.layoutParams
+                }
+                val zn = binding.sceneTouchZone
+                if (zn.layoutParams.height != target) {
+                    zn.layoutParams.height = target
+                    zn.layoutParams = zn.layoutParams
                 }
                 val ht = binding.headerText
                 ht.setPaddingRelative(
@@ -240,9 +253,70 @@ class CityPagerAdapter(
         }
 
         /**
-         * Лёгкий чёткий тик на краю прокрутки — системный UI-канал
-         * (тот же, что у переключателей и ползунков). Сила настроена
-         * производителем телефона, разрешение VIBRATE не нужно.
+         * Толчок ВВЕРХ по сцене из покоя: сцена сжимается (pivot верх) и ровно
+         * на величину сжатия тянет плашки (translationY = -push) — крюки держат.
+         * Отпустил — оба слоя пружинят обратно. Прокрутку не трогает.
+         */
+        private fun setupScenePush() {
+            val zone = binding.sceneTouchZone
+            val scene = binding.headerBlock
+            val cards = binding.cardsDeck
+            var downY = 0f
+            var pushing = false
+            var capTicked = false
+            zone.setOnTouchListener { _, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downY = ev.y
+                        pushing = false
+                        capTicked = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dy = ev.y - downY
+                        if (dy < 0f) {
+                            pushing = true
+                            val t = -dy
+                            val push = pushCap * (1f - 1f / (1f + t / pushCap))
+                            applyPush(push, scene, cards)
+                            if (push >= pushCap * 0.98f && !capTicked) {
+                                capTicked = true
+                                triggerEdgeHaptic()
+                            }
+                        } else if (pushing) {
+                            applyPush(0f, scene, cards)
+                            pushing = false
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (pushing) {
+                            pushing = false
+                            scene.animate().scaleY(1f)
+                                .setDuration(300L)
+                                .setInterpolator(OvershootInterpolator(1.2f))
+                                .start()
+                            cards.animate().translationY(0f)
+                                .setDuration(300L)
+                                .setInterpolator(OvershootInterpolator(1.2f))
+                                .start()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+
+        private fun applyPush(push: Float, scene: View, cards: View) {
+            if (scene.height <= 0) return
+            if (scene.pivotY != 0f) scene.pivotY = 0f
+            scene.scaleY = 1f - push / scene.height
+            cards.translationY = -push
+        }
+
+        /**
+         * Лёгкий чёткий тик на краю прокрутки — системный UI-канал.
          */
         private fun triggerEdgeHaptic() {
             binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -265,15 +339,21 @@ class CityPagerAdapter(
         }
 
         /**
-         * Вибро-тик И сжатие-пружина на упорах прокрутки.
-         * Флаги «уведомлён о крае» — один удар/одна пружина на упор,
-         * сброс при отходе от края. Пружина: ленты — левый/правый край,
-         * страница — только низ (верх занят потягиванием).
-         * Стрелка пересчитывается и при смене размеров (первый запуск).
+         * Вибро-тики на упорах + штатная резина Android 12+.
+         * Стрелка пересчитывается при смене размеров (видна с первого запуска).
+         * Зона толчка сцены живёт только в покое (scrollY == 0).
          */
         private fun setupScrollHaptics() {
             if (scrollListenersAttached) return
             scrollListenersAttached = true
+            val rubber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                View.OVER_SCROLL_ALWAYS
+            } else {
+                View.OVER_SCROLL_NEVER
+            }
+            binding.scrollContent.overScrollMode = rubber
+            binding.hourlyScroll.overScrollMode = rubber
+            binding.dailyScroll.overScrollMode = rubber
             val haptic = { triggerEdgeHaptic() }
             fun attachHorizontal(
                 hsv: HorizontalScrollView,
@@ -286,21 +366,12 @@ class CityPagerAdapter(
                     val maxScroll = max(0, (v as ViewGroup).getChildAt(0).width - v.width)
                     val isLeft = scrollX <= 0
                     val isRight = scrollX >= maxScroll - 1
-                    if (isLeft && !leftNotified) {
-                        haptic()
-                        EdgeSpring.squashHorizontal(strip, -1)
-                        leftNotified = true
-                    } else if (!isLeft) leftNotified = false
-                    if (isRight && !rightNotified) {
-                        haptic()
-                        EdgeSpring.squashHorizontal(strip, 1)
-                        rightNotified = true
-                    } else if (!isRight) rightNotified = false
+                    if (isLeft && !leftNotified) { haptic(); leftNotified = true }
+                    else if (!isLeft) leftNotified = false
+                    if (isRight && !rightNotified) { haptic(); rightNotified = true }
+                    else if (!isRight) rightNotified = false
                     refreshHint(hsv, hint)
                 }
-                // ИСПРАВЛЕНИЕ первого запуска: лента приходит с данными ПОЗЖЕ
-                // создания страницы; пересчитываем стрелку при каждой смене
-                // размеров окна и самой ленты, а не только при прокрутке.
                 hsv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                     refreshHint(hsv, hint)
                 }
@@ -316,14 +387,12 @@ class CityPagerAdapter(
                     val maxScroll = max(0, (v as ViewGroup).getChildAt(0).height - v.height)
                     val isTop = scrollY <= 0
                     val isBottom = scrollY >= maxScroll - 1
-                    // Верхний упор: только тик, без пружины (верх занят потягиванием).
                     if (isTop && !topNotified) { haptic(); topNotified = true }
                     else if (!isTop) topNotified = false
-                    if (isBottom && !bottomNotified) {
-                        haptic()
-                        EdgeSpring.squashBottom(sv)
-                        bottomNotified = true
-                    } else if (!isBottom) bottomNotified = false
+                    if (isBottom && !bottomNotified) { haptic(); bottomNotified = true }
+                    else if (!isBottom) bottomNotified = false
+                    // Плашки сошли с крюков — зона толчка сцены не нужна.
+                    binding.sceneTouchZone.visibility = if (isTop) View.VISIBLE else View.GONE
                 }
             }
             attachHorizontal(binding.hourlyScroll, binding.hourlyHint, binding.hourlyStrip)
@@ -343,7 +412,6 @@ class CityPagerAdapter(
 
         fun bind(city: City, data: WeatherData?) {
             val b = binding
-            // Имя может быть «Город, Район»: город отдельно, район мелкой строкой ниже.
             val rawName = city.name
             val comma = rawName.indexOf(',')
             b.textCity.text = if (comma > 0) rawName.substring(0, comma).trim() else rawName
@@ -388,7 +456,6 @@ class CityPagerAdapter(
                 context,
                 if (data.observationTime > 0) data.observationTime else System.currentTimeMillis()
             )
-            // Мини-строка WM8: направление ветра — в надпись, скорость — крупно, единица — мелко.
             b.miniWindLabel.text = context.getString(R.string.wind) + " " +
                 WeatherFormat.windDirection(context, data.windDirection)
             val windStr = WeatherFormat.wind(context, data.windSpeed)
