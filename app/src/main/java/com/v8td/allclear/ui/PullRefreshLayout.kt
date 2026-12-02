@@ -3,9 +3,12 @@ package com.v8td.allclear.ui
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
@@ -26,24 +29,22 @@ import kotlin.math.min
 /**
  * Потягиватель обновления в стиле WM8 / Telegram. ДВА СЛОЯ, ДВА РЕЖИМА ТЯГИ.
  * Режим зависит от ТОЧКИ НАЧАЛА жеста:
- *  - начали ПО ПЛАШКАМ (ниже сцены): едет и тянется ВСЯ конструкция
- *    (translationY ребёнка + растяжение обоих слоёв);
+ *  - начали ПО ПЛАШКАМ (ниже сцены): едет и тянется ВСЯ конструкция;
  *  - начали ПО СЦЕНЕ: сцена едет ВНИЗ ОТНОСИТЕЛЬНО плашек (плашки держит
- *    нижний упор, они остаются на месте), сцена уезжает ПОД колоду,
- *    сверху обнажается полоса; растягиваются оба слоя.
+ *    нижний упор), сцена уезжает ПОД колоду, сверху обнажается полоса.
+ * ОБНАЖЁННАЯ ПОЛОСА — ПРОДОЛЖЕНИЕ НЕБА СЦЕНЫ (без тёмной плиты):
+ * градиент вверх в чуть более глубокий тон (системные иконки читаемы),
+ * ночью в продолжении — несколько тех же звёзд; цвет живой, вместе с погодой.
+ * Индикация — МАТОВАЯ ОВАЛЬНАЯ КАПСУЛА, парящая поверх неба:
+ * каскад шевронов при тяге / кометное кольцо при обновлении / кольцо с галочкой.
  * За порогом — обновление в обоих режимах.
- * Индикация — МАТОВАЯ ОВАЛЬНАЯ КАПСУЛА, парящая в полосе («стекло»):
- * внутри слева знак (каскад шевронов при тяге / кометное кольцо при
- * обновлении / кольцо с галочкой по завершении), справа надпись.
  * Отпустил ниже порога — пружина назад; выше — контент плавно возвращается
  * отдельной анимацией, полоса остаётся сверху поверх сцены.
  * Завершение — 1.2 с «Обновлено только что», полоса уезжает.
  * Кадры перерисовки — только в stateRefresh и только когда окно видимо.
  * Внутри должен лежать ровно один ребёнок — ViewPager2.
- * Защита от зависания полосы: касание во время «готово» уводит полосу
- * плавно; таймер скрытия восстанавливается при возврате окна.
- * topInset — высота строки состояния: подложка полосы от самого верха,
- * капсула и надпись НИЖЕ системных иконок.
+ * Защита от зависания полосы: касание во время «готово» уводит полосу плавно.
+ * topInset — высота строки состояния: капсула и надпись НИЖЕ системных иконок.
  */
 class PullRefreshLayout @JvmOverloads constructor(
     context: Context,
@@ -84,6 +85,7 @@ class PullRefreshLayout @JvmOverloads constructor(
     private var childAnimator: ValueAnimator? = null
     private var pullScene: View? = null
     private var pullCards: View? = null
+    private var pullSceneView: WeatherSceneView? = null
 
     private val closeRunnable = Runnable {
         closePosted = false
@@ -91,7 +93,9 @@ class PullRefreshLayout @JvmOverloads constructor(
         animateShift(0f, overshoot = false)
     }
 
-    private val barBgPaint = Paint()
+    private val barBgPaint = Paint()          // страховка, если сцена не найдена
+    private val skyExtPaint = Paint()         // продолжение неба
+    private var skyExtColor = 0               // кэш цвета неба (шейдер не пересоздаём зря)
     private val chevPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val capShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -102,6 +106,7 @@ class PullRefreshLayout @JvmOverloads constructor(
     private val chevPath = Path()
     private val markPath = Path()
     private val barRect = RectF()
+    private val skyRect = RectF()
     private val capRect = RectF()
     private val ringRect = RectF()
 
@@ -177,6 +182,7 @@ class PullRefreshLayout @JvmOverloads constructor(
         val page = rv.layoutManager?.findViewByPosition(vp.currentItem) ?: return
         pullScene = page.findViewById(R.id.headerBlock)
         pullCards = page.findViewById(R.id.cardsDeck)
+        pullSceneView = page.findViewById(R.id.sceneView)
         val sv = page.findViewById<ScrollView>(R.id.scrollContent)
         val scene = pullScene
         pullWhole = !(scene != null && sv != null && downY < scene.height - sv.scrollY)
@@ -264,15 +270,45 @@ class PullRefreshLayout @JvmOverloads constructor(
         if (state == stateRefresh && windowVisible) postInvalidateOnAnimation()
     }
 
+    /** Чуть более глубокий тон того же неба — для верха продолжения. */
+    private fun deepen(color: Int): Int {
+        val r = (Color.red(color) * 0.8f).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) * 0.8f).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color) * 0.8f).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, b)
+    }
+
     private fun drawBar(canvas: Canvas) {
         if (shift <= 2f * density && state == stateIdle) return
         val progress = min(1f, shift / barH)
         val base = (255 * progress).toInt()
         val cx = width / 2f
         val t = SystemClock.uptimeMillis() / 1000f
-        barBgPaint.alpha = (204 * progress).toInt()
-        barRect.set(0f, 0f, width.toFloat(), shift)
-        canvas.drawRect(barRect, barBgPaint)
+
+        // ОБНАЖЁННАЯ ПОЛОСА = ПРОДОЛЖЕНИЕ НЕБА (без тёмной плиты).
+        val sceneView = pullSceneView
+        val sky = sceneView?.skyTopColor()
+        if (sky != null) {
+            if (sky != skyExtColor || skyExtPaint.shader == null) {
+                skyExtColor = sky
+                // Шейдер в единичной высоте; масштабируем канвас — без аллокаций на кадр.
+                skyExtPaint.shader = LinearGradient(
+                    0f, 0f, 0f, 1f, deepen(sky), sky, Shader.TileMode.CLAMP
+                )
+            }
+            canvas.save()
+            canvas.scale(1f, shift)
+            skyRect.set(0f, 0f, width.toFloat(), 1f)
+            canvas.drawRect(skyRect, skyExtPaint)
+            canvas.restore()
+            // Ночью — несколько тех же звёзд в продолжении; днём ничего лишнего.
+            sceneView.drawExtensionStars(canvas, width.toFloat(), shift)
+        } else {
+            barBgPaint.alpha = (204 * progress).toInt()
+            barRect.set(0f, 0f, width.toFloat(), shift)
+            canvas.drawRect(barRect, barBgPaint)
+        }
+
         // Содержимое полосы — ниже строки состояния.
         val inner = shift - topInset
         if (inner <= 4f * density) return
@@ -285,7 +321,7 @@ class PullRefreshLayout @JvmOverloads constructor(
                 if (thresholdCrossed) R.string.refresh_release else R.string.refresh_pull
             )
         }
-        // Матовая овальная капсула, парящая в полосе.
+        // Матовая овальная капсула, парящая поверх неба.
         val textW = labelPaint.measureText(text)
         val capW = capPad * 2f + iconBox + iconGap + textW
         val capTop = y0 + (inner - capH) / 2f
