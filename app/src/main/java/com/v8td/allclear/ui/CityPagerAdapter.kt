@@ -9,6 +9,7 @@ import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.widget.HorizontalScrollView
@@ -31,13 +32,15 @@ import kotlin.math.max
  * Сцена закреплена фоном; плашки (cardsDeck) висят на ней крюками-упорами:
  * в покое верх плашек = низ сцены (прозрачный спейсер cardsSpacer).
  * - Толчок ВВЕРХ по сцене (зона sceneTouchZone): сцена сжимается и ровно на
- *   эту величину тянет плашки за собой — крюки держат. Сжатие ДЕРЖИТСЯ,
- *   пока давим (сглаживание вместо срыва от дрожания пальца); отпустил —
- *   оба слоя пружинят обратно. На прокрутку не влияет.
+ *   эту величину тянет плашки за собой — крюки держат. Как только толчок
+ *   распознан, зона ЗАПРЕЩАЕТ старшим контейнерам перехватывать жест
+ *   (requestDisallowInterceptTouchEvent) — сжатие ДЕРЖИТСЯ, пока давим,
+ *   без срывов; отпустил — оба слоя пружинят обратно. На прокрутку не влияет.
  * - Прокрутка ВВЕРХ по плашкам: плашки сходят с крюков и скользят поверх
  *   сцены сами по себе; сцена не деформируется; зона толчка прячется.
- * - Тяга ВНИЗ из покоя: перехватывает PullRefreshLayout — СЦЕНА едет вниз
- *   относительно плашек (плашки держит нижний упор), растягиваются оба слоя.
+ * - Тяга ВНИЗ из покоя: перехватывает PullRefreshLayout; режим зависит от
+ *   точки начала: по плашкам — едет вся конструкция; по сцене — сцена
+ *   относительно плашек (см. PullRefreshLayout).
  * Резина на упорах — ШТАТНАЯ Android 12+ (overScrollMode always), на более
  * старых — never (без свечения).
  * Вибро-тики VIRTUAL_KEY на упорах, стрелки-подсказки (видны с первого
@@ -211,6 +214,7 @@ class CityPagerAdapter(
         val tilesAdapter = DetailTilesAdapter(context)
         private var scrollListenersAttached = false
         private val pushCap = 28f * binding.root.resources.displayMetrics.density
+        private val pushSlop = ViewConfiguration.get(binding.root.context).scaledTouchSlop
 
         init {
             setupScrollHaptics()
@@ -257,8 +261,9 @@ class CityPagerAdapter(
         /**
          * Толчок ВВЕРХ по сцене из покоя: сцена сжимается (pivot верх) и ровно
          * на величину сжатия тянет плашки (translationY = -push) — крюки держат.
-         * Сжатие ДЕРЖИТСЯ, пока давим: значение сглаживается (низкочастотный
-         * фильтр), дрожание пальца вокруг нуля не «срывает» сцену.
+         * Распознав толчок (dy < -slop), зона запрещает старшим перехватывать
+         * жест до отпускания — сжатие ДЕРЖИТСЯ, пока давим, без срывов.
+         * Значение сглаживается (низкочастотный фильтр) от дрожания пальца.
          * Отпустил — оба слоя пружинят обратно. Прокрутку не трогает.
          */
         private fun setupScenePush() {
@@ -267,6 +272,7 @@ class CityPagerAdapter(
             val cards = binding.cardsDeck
             var downY = 0f
             var pushing = false
+            var disallowed = false
             var capTicked = false
             var push = 0f
             zone.setOnTouchListener { _, ev ->
@@ -274,6 +280,7 @@ class CityPagerAdapter(
                     MotionEvent.ACTION_DOWN -> {
                         downY = ev.y
                         pushing = false
+                        disallowed = false
                         capTicked = false
                         push = 0f
                         applyPush(0f, scene, cards)
@@ -281,21 +288,31 @@ class CityPagerAdapter(
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dy = ev.y - downY
-                        if (dy < 0f) pushing = true
-                        val target = if (dy < 0f) {
-                            val t = -dy
-                            pushCap * (1f - 1f / (1f + t / pushCap))
-                        } else 0f
-                        // Сглаживание: держим сжатие, пока давим; без срывов.
-                        push += (target - push) * 0.35f
-                        applyPush(push, scene, cards)
-                        if (push >= pushCap * 0.98f && !capTicked) {
-                            capTicked = true
-                            triggerEdgeHaptic()
+                        if (!pushing && dy < -pushSlop) {
+                            pushing = true
+                            disallowed = true
+                            zone.parent?.requestDisallowInterceptTouchEvent(true)
+                        }
+                        if (pushing) {
+                            val target = if (dy < 0f) {
+                                val t = -dy
+                                pushCap * (1f - 1f / (1f + t / pushCap))
+                            } else 0f
+                            // Сглаживание: держим сжатие, пока давим; без срывов.
+                            push += (target - push) * 0.35f
+                            applyPush(push, scene, cards)
+                            if (push >= pushCap * 0.98f && !capTicked) {
+                                capTicked = true
+                                triggerEdgeHaptic()
+                            }
                         }
                         true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (disallowed) {
+                            disallowed = false
+                            zone.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
                         if (pushing) {
                             pushing = false
                             push = 0f
