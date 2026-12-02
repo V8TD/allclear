@@ -31,6 +31,8 @@ import kotlin.math.max
  (проверено на Poco X6 Pro: лёгкий чёткий тик, как переключатели Q-battery).
  Стрелка-подсказка у заголовка карточки показывает направление продолжения ленты.
  Мини-строка: значение = цифра крупно + единица мелко (spannable), как в WM8.
+ Шапка: регион мелко сверху → город крупно (поднят) → район мелко под городом.
+ Район берётся из имени «Город, Район» (тумблер района), регион — из city.region.
  Edge-to-edge: шапка = 320dp сцены НИЖЕ строки состояния + сама строка состояния;
  текст шапки начинается ниже системных иконок; низ страницы учитывает жестовую полосу.
 */
@@ -188,7 +190,7 @@ RecyclerView.ViewHolder(binding.root) {
   private fun setupInsets() {
       val dens = binding.root.resources.displayMetrics.density
       val baseHeader = (320f * dens).toInt()
-      val baseTextTop = (12f * dens).toInt()
+      val baseTextTop = (6f * dens).toInt()
       ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
           val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
           val hb = binding.headerBlock
@@ -290,7 +292,17 @@ RecyclerView.ViewHolder(binding.root) {
 
  fun bind(city: City, data: WeatherData?) {
      val b = binding
-     b.textCity.text = city.name
+     // Имя может быть «Город, Район»: город отдельно, район мелкой строкой ниже.
+     val rawName = city.name
+     val comma = rawName.indexOf(',')
+     b.textCity.text = if (comma > 0) rawName.substring(0, comma).trim() else rawName
+     val district = if (comma > 0) rawName.substring(comma + 1).trim() else null
+     if (district != null) {
+         b.textDistrict.visibility = View.VISIBLE
+         b.textDistrict.text = district
+     } else {
+         b.textDistrict.visibility = View.GONE
+     }
      if (city.region != null) {
          b.textRegion.visibility = View.VISIBLE
          b.textRegion.text = city.region
