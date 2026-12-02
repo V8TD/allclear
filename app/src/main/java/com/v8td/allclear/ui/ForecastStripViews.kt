@@ -357,9 +357,9 @@ canvas.drawText("—", x, 202f * d, textSmall)
 /**
 Стрелка-подсказка прокрутки ленты возле заголовка карточки.
 Одно семейство знаков: линия с наконечниками.
-mode 0 = вправо (продолжение справа), 1 = двусторонняя (середина),
-2 = влево (дошли до конца). Если лента помещается целиком — вид скрыт.
-Без аллокаций в onDraw.
+mode 0 = вправо (короткая линия), 1 = двусторонняя (УДЛИНЁННАЯ линия,
+две стрелки встык), 2 = влево (короткая линия).
+Если лента помещается целиком — вид скрыт. Без аллокаций в onDraw.
 */
 class ScrollHintArrowView @JvmOverloads constructor(
 context: Context,
@@ -389,7 +389,8 @@ setMeasuredDimension(resolveSize(s, widthMeasureSpec), resolveSize(s, heightMeas
 override fun onDraw(canvas: Canvas) {
 val cx = width / 2f
 val cy = height / 2f
-val half = 5f * d
+// Двусторонняя — длиннее, чтобы две стрелки читались раздельно.
+val half = if (mode == 1) 7.5f * d else 5f * d
 val hw = 3f * d
 val hh = 2.6f * d
 path.reset()
