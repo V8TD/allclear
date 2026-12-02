@@ -9,6 +9,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.v8td.allclear.R
@@ -29,6 +31,8 @@ import kotlin.math.max
  (проверено на Poco X6 Pro: лёгкий чёткий тик, как переключатели Q-battery).
  Стрелка-подсказка у заголовка карточки показывает направление продолжения ленты.
  Мини-строка: значение = цифра крупно + единица мелко (spannable), как в WM8.
+ Edge-to-edge: шапка = 320dp сцены НИЖЕ строки состояния + сама строка состояния;
+ текст шапки начинается ниже системных иконок; низ страницы учитывает жестовую полосу.
 */
 class CityPagerAdapter(
 private val context: Context
@@ -173,6 +177,35 @@ RecyclerView.ViewHolder(binding.root) {
 
   init {
       setupScrollHaptics()
+      setupInsets()
+  }
+
+  /**
+   Системные отступы: сцена шапки уходит под строку состояния,
+   поэтому высота шапки = 320dp + строка состояния, текст начинается
+   ниже иконок, а низ страницы не заезжает под жестовую полосу.
+  */
+  private fun setupInsets() {
+      val dens = binding.root.resources.displayMetrics.density
+      val baseHeader = (320f * dens).toInt()
+      val baseTextTop = (12f * dens).toInt()
+      ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
+          val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+          val hb = binding.headerBlock
+          val lp = hb.layoutParams
+          val target = baseHeader + bars.top
+          if (lp.height != target) {
+              lp.height = target
+              hb.layoutParams = lp
+          }
+          val ht = binding.headerText
+          ht.setPaddingRelative(
+              ht.paddingStart, bars.top + baseTextTop, ht.paddingEnd, ht.paddingBottom
+          )
+          v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom)
+          insets
+      }
+      binding.root.post { ViewCompat.requestApplyInsets(binding.root) }
   }
 
   /**
