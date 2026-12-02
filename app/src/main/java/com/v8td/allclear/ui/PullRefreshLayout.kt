@@ -33,10 +33,13 @@ import kotlin.math.min
  *  - начали ПО СЦЕНЕ: сцена едет ВНИЗ ОТНОСИТЕЛЬНО плашек (плашки держит
  *    нижний упор), сцена уезжает ПОД колоду, сверху обнажается полоса.
  * ОБНАЖЁННАЯ ПОЛОСА — ПРОДОЛЖЕНИЕ НЕБА СЦЕНЫ (без тёмной плиты):
- * градиент вверх в чуть более глубокий тон (системные иконки читаемы),
- * ночью в продолжении — несколько тех же звёзд; цвет живой, вместе с погодой.
- * Индикация — МАТОВАЯ ОВАЛЬНАЯ КАПСУЛА, парящая поверх неба:
- * каскад шевронов при тяге / кометное кольцо при обновлении / кольцо с галочкой.
+ * градиент вверх в чуть более глубокий тон, ночью — несколько тех же звёзд.
+ * КАПСУЛА ВЫЕЗЖАЕТ ИЗ-ЗА ВЕРХНЕЙ КРОМКИ ТЕЛЕФОНА вместе с тягой
+ * (позиция привязана к высоте полосы, сверху обрезается краем экрана)
+ * и уезжает за кромку при закрытии — никакого «возникновения» и никаких
+ * тёмных плит/теней, которые могли бы «выпадать» сверху.
+ * Внутри капсулы: каскад шевронов при тяге / кометное кольцо при
+ * обновлении / кольцо с галочкой по завершении + надпись.
  * За порогом — обновление в обоих режимах.
  * Отпустил ниже порога — пружина назад; выше — контент плавно возвращается
  * отдельной анимацией, полоса остаётся сверху поверх сцены.
@@ -44,7 +47,7 @@ import kotlin.math.min
  * Кадры перерисовки — только в stateRefresh и только когда окно видимо.
  * Внутри должен лежать ровно один ребёнок — ViewPager2.
  * Защита от зависания полосы: касание во время «готово» уводит полосу плавно.
- * topInset — высота строки состояния: капсула и надпись НИЖЕ системных иконок.
+ * topInset — высота строки состояния: в покое обновления капсула стоит ниже иконок.
  */
 class PullRefreshLayout @JvmOverloads constructor(
     context: Context,
@@ -93,19 +96,16 @@ class PullRefreshLayout @JvmOverloads constructor(
         animateShift(0f, overshoot = false)
     }
 
-    private val barBgPaint = Paint()          // страховка, если сцена не найдена
     private val skyExtPaint = Paint()         // продолжение неба
     private var skyExtColor = 0               // кэш цвета неба (шейдер не пересоздаём зря)
     private val chevPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val capShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val capFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val capStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val chevPath = Path()
     private val markPath = Path()
-    private val barRect = RectF()
     private val skyRect = RectF()
     private val capRect = RectF()
     private val ringRect = RectF()
@@ -115,9 +115,9 @@ class PullRefreshLayout @JvmOverloads constructor(
     private val capPad = 14f * density
     private val iconBox = 22f * density
     private val iconGap = 8f * density
+    private val capGap = 10f * density   // зазор между капсулой и низом полосы в покое
 
     init {
-        barBgPaint.color = 0xCC263238.toInt()
         chevPaint.style = Paint.Style.STROKE
         chevPaint.strokeWidth = 2f * density
         chevPaint.strokeCap = Paint.Cap.ROUND
@@ -126,7 +126,6 @@ class PullRefreshLayout @JvmOverloads constructor(
         labelPaint.textSize = 11f * density
         labelPaint.textAlign = Paint.Align.LEFT
         labelPaint.color = 0xFFECEFF1.toInt()
-        capShadowPaint.color = 0x50000000
         capFillPaint.color = 0x2EFFFFFF   // матовое светлое стекло
         capStrokePaint.style = Paint.Style.STROKE
         capStrokePaint.strokeWidth = 1f * density
@@ -280,8 +279,6 @@ class PullRefreshLayout @JvmOverloads constructor(
 
     private fun drawBar(canvas: Canvas) {
         if (shift <= 2f * density && state == stateIdle) return
-        val progress = min(1f, shift / barH)
-        val base = (255 * progress).toInt()
         val cx = width / 2f
         val t = SystemClock.uptimeMillis() / 1000f
 
@@ -303,16 +300,8 @@ class PullRefreshLayout @JvmOverloads constructor(
             canvas.restore()
             // Ночью — несколько тех же звёзд в продолжении; днём ничего лишнего.
             sceneView.drawExtensionStars(canvas, width.toFloat(), shift)
-        } else {
-            barBgPaint.alpha = (204 * progress).toInt()
-            barRect.set(0f, 0f, width.toFloat(), shift)
-            canvas.drawRect(barRect, barBgPaint)
         }
-
-        // Содержимое полосы — ниже строки состояния.
-        val inner = shift - topInset
-        if (inner <= 4f * density) return
-        val y0 = topInset.toFloat()
+        // Если сцена не найдена — подложки нет вовсе (никаких тёмных плит).
 
         val text = when (state) {
             stateDone -> context.getString(R.string.updated_just_now)
@@ -321,31 +310,23 @@ class PullRefreshLayout @JvmOverloads constructor(
                 if (thresholdCrossed) R.string.refresh_release else R.string.refresh_pull
             )
         }
-        // Матовая овальная капсула, парящая поверх неба.
+        // КАПСУЛА ВЫЕЗЖАЕТ ИЗ-ЗА КРОМКИ: верх привязан к низу полосы,
+        // при малой полосе капсула выше экрана и обрезается краем.
         val textW = labelPaint.measureText(text)
         val capW = capPad * 2f + iconBox + iconGap + textW
-        val capTop = y0 + (inner - capH) / 2f
+        val capTop = shift - capH - capGap
         val left = cx - capW / 2f
         capRect.set(left, capTop, left + capW, capTop + capH)
         val r = capH / 2f
-        capShadowPaint.alpha = (80 * progress).toInt()
-        canvas.drawRoundRect(
-            left, capTop + 1.5f * density, left + capW, capTop + capH + 1.5f * density, r, r,
-            capShadowPaint
-        )
-        capFillPaint.alpha = (46 * progress).toInt()
         canvas.drawRoundRect(capRect, r, r, capFillPaint)
-        capStrokePaint.alpha = (85 * progress).toInt()
         canvas.drawRoundRect(capRect, r, r, capStrokePaint)
 
         val ix = left + capPad + iconBox / 2f
         val iy = capTop + capH / 2f
         when (state) {
             stateDone -> {
-                ringPaint.alpha = base
                 ringRect.set(ix - 8f * density, iy - 8f * density, ix + 8f * density, iy + 8f * density)
                 canvas.drawArc(ringRect, 0f, 360f, false, ringPaint)
-                markPaint.alpha = base
                 markPath.reset()
                 markPath.moveTo(ix - 4f * density, iy)
                 markPath.lineTo(ix - 1f * density, iy + 3f * density)
@@ -358,19 +339,20 @@ class PullRefreshLayout @JvmOverloads constructor(
                 ringRect.set(ix - 8f * density, iy - 8f * density, ix + 8f * density, iy + 8f * density)
                 for (s in 0..23) {
                     val k = s / 23f
-                    ringPaint.alpha = (base * k * k).toInt()
+                    ringPaint.alpha = (255 * k * k).toInt()
                     canvas.drawArc(ringRect, rot + s * 15f, 16f, false, ringPaint)
                 }
+                ringPaint.alpha = 255
             }
             else -> {
                 for (k in 0..2) {
-                    val appear = ((progress - k * 0.15f) / 0.3f).coerceIn(0f, 1f)
+                    val appear = ((shift / barH - k * 0.15f) / 0.3f).coerceIn(0f, 1f)
                     chevPaint.alpha = (255 * appear).toInt()
                     chevron(canvas, ix, iy - 5f * density + k * 5f * density, up = thresholdCrossed)
                 }
+                chevPaint.alpha = 255
             }
         }
-        labelPaint.alpha = base
         canvas.drawText(text, left + capPad + iconBox + iconGap, iy + labelPaint.textSize * 0.35f, labelPaint)
     }
 
