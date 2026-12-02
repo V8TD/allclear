@@ -13,7 +13,9 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.widget.HorizontalScrollView
+import android.widget.PopupMenu
 import android.widget.ScrollView
+import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.GridLayoutManager
@@ -29,25 +31,18 @@ import kotlin.math.max
 
 /**
  * Страницы городов для ViewPager2. ДВА СЛОЯ + КРЮКИ.
- * Сцена закреплена фоном; плашки (cardsDeck) висят на ней крюками-упорами:
- * в покое верх плашек = низ сцены (прозрачный спейсер cardsSpacer).
- * - Толчок ВВЕРХ по сцене (зона sceneTouchZone): сцена сжимается и ровно на
- *   эту величину тянет плашки за собой — крюки держат. Как только толчок
- *   распознан, зона ЗАПРЕЩАЕТ старшим контейнерам перехватывать жест
- *   (requestDisallowInterceptTouchEvent) — сжатие ДЕРЖИТСЯ, пока давим,
- *   без срывов; отпустил — оба слоя пружинят обратно. На прокрутку не влияет.
- * - Прокрутка ВВЕРХ по плашкам: плашки сходят с крюков и скользят поверх
- *   сцены сами по себе; сцена не деформируется; зона толчка прячется.
- * - Тяга ВНИЗ из покоя: перехватывает PullRefreshLayout; режим зависит от
- *   точки начала: по плашкам — едет вся конструкция; по сцене — сцена
- *   относительно плашек (см. PullRefreshLayout).
- * Резина на упорах — ШТАТНАЯ Android 12+ (overScrollMode always), на более
- * старых — never (без свечения).
- * Вибро-тики VIRTUAL_KEY на упорах, стрелки-подсказки (видны с первого
- * запуска: пересчёт при смене размеров), живой дрейф иконок обеих лент —
- * только на видимой странице активного приложения.
- * Мини-строка: цифра крупно + единица мелко (spannable bigSmall).
- * Шапка: регион мелко → город крупно → район мелко → температура.
+ * Сцена закреплена фоном; плашки (cardsDeck) висят на ней крюками-упорами.
+ * Толчок ВВЕРХ по сцене: сцена сжимается и тянет плашки (крюки держат),
+ * сжатие держится пока давим (запрет перехвата старшими), отпустил — пружина.
+ * Прокрутка ВВЕРХ по плашкам: плашки скользят поверх сцены сами.
+ * Тяга ВНИЗ из покоя: PullRefreshLayout; по плашкам — вся конструкция,
+ * по сцене — сцена относительно плашек.
+ * МИНИ-СТРОКА: четыре МАТОВЫЕ СКРУГЛЁННЫЕ плашки, НАСТРАИВАЕМЫЕ:
+ * долгий тап по плашке → меню выбора показателя (ветер/влажность/давление/
+ * УФ/видимость/ощущается/роса/осадки), выбор сохраняется в настройках.
+ * По умолчанию: ветер / влажность / давление / УФ-индекс.
+ * Резина на упорах — штатная Android 12+; вибро-тики VIRTUAL_KEY;
+ * стрелки-подсказки видны с первого запуска; дрейф иконок обеих лент.
  * Edge-to-edge: шапка = 320dp + строка состояния; спейсер и зона толчка
  * получают ту же высоту; низ страницы учитывает жестовую полосу.
  * ЗАДАЧА НА ПОТОМ (этап настроек): регулятор прозрачности плашек.
@@ -215,11 +210,24 @@ class CityPagerAdapter(
         private var scrollListenersAttached = false
         private val pushCap = 28f * binding.root.resources.displayMetrics.density
         private val pushSlop = ViewConfiguration.get(binding.root.context).scaledTouchSlop
+        private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
+        private var lastData: WeatherData? = null
+
+        private val miniTiles = arrayOf(
+            binding.miniTile0, binding.miniTile1, binding.miniTile2, binding.miniTile3
+        )
+        private val miniLabels = arrayOf(
+            binding.miniLabel0, binding.miniLabel1, binding.miniLabel2, binding.miniLabel3
+        )
+        private val miniValues = arrayOf(
+            binding.miniValue0, binding.miniValue1, binding.miniValue2, binding.miniValue3
+        )
 
         init {
             setupScrollHaptics()
             setupInsets()
             setupScenePush()
+            setupMiniChooser()
         }
 
         /**
@@ -263,7 +271,6 @@ class CityPagerAdapter(
          * на величину сжатия тянет плашки (translationY = -push) — крюки держат.
          * Распознав толчок (dy < -slop), зона запрещает старшим перехватывать
          * жест до отпускания — сжатие ДЕРЖИТСЯ, пока давим, без срывов.
-         * Значение сглаживается (низкочастотный фильтр) от дрожания пальца.
          * Отпустил — оба слоя пружинят обратно. Прокрутку не трогает.
          */
         private fun setupScenePush() {
@@ -298,7 +305,6 @@ class CityPagerAdapter(
                                 val t = -dy
                                 pushCap * (1f - 1f / (1f + t / pushCap))
                             } else 0f
-                            // Сглаживание: держим сжатие, пока давим; без срывов.
                             push += (target - push) * 0.35f
                             applyPush(push, scene, cards)
                             if (push >= pushCap * 0.98f && !capTicked) {
@@ -337,6 +343,113 @@ class CityPagerAdapter(
             if (scene.pivotY != 0f) scene.pivotY = 0f
             scene.scaleY = 1f - push / scene.height
             cards.translationY = -push
+        }
+
+        // --- Настраиваемая мини-строка ---
+
+        private fun miniKeys(): List<String> {
+            val raw = prefs.getString("mini_row_slots", null)
+                ?: "wind,humidity,pressure,uv"
+            val parts = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            return (parts + listOf("wind", "humidity", "pressure", "uv")).take(4)
+        }
+
+        private fun miniLabel(key: String): String = when (key) {
+            "wind" -> context.getString(R.string.wind)
+            "humidity" -> context.getString(R.string.humidity)
+            "pressure" -> context.getString(R.string.pressure)
+            "feels" -> context.getString(R.string.feels_like)
+            "uv" -> context.getString(R.string.mini_uv)
+            "visibility" -> context.getString(R.string.mini_visibility)
+            "dew" -> context.getString(R.string.mini_dew)
+            "precip" -> context.getString(R.string.mini_precip)
+            else -> context.getString(R.string.wind)
+        }
+
+        /** Долгий тап по плашке → выбор показателя; выбор сохраняется. */
+        private fun setupMiniChooser() {
+            val options = listOf(
+                "wind", "humidity", "pressure", "uv", "visibility", "feels", "dew", "precip"
+            )
+            for (i in miniTiles.indices) {
+                miniTiles[i].setOnLongClickListener { anchor ->
+                    anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    val keys = miniKeys()
+                    val popup = PopupMenu(context, anchor)
+                    for ((n, key) in options.withIndex()) {
+                        popup.menu.add(0, n, n, miniLabel(key))
+                    }
+                    popup.setOnMenuItemClickListener { item ->
+                        val chosen = options[item.itemId]
+                        val updated = keys.toMutableList()
+                        updated[i] = chosen
+                        prefs.edit().putString("mini_row_slots", updated.joinToString(",")).apply()
+                        applyMini(lastData)
+                        true
+                    }
+                    popup.show()
+                    true
+                }
+            }
+        }
+
+        /** Заполнить четыре плашки по сохранённому набору показателей. */
+        private fun applyMini(data: WeatherData?) {
+            val keys = miniKeys()
+            for (i in 0..3) {
+                val key = keys[i]
+                val label: TextView = miniLabels[i]
+                val value: TextView = miniValues[i]
+                if (data == null) {
+                    label.text = miniLabel(key)
+                    value.text = bigSmall(WeatherFormat.DASH, "")
+                    continue
+                }
+                when (key) {
+                    "wind" -> {
+                        label.text = context.getString(R.string.wind) + " " +
+                            WeatherFormat.windDirection(context, data.windDirection)
+                        val s = WeatherFormat.wind(context, data.windSpeed)
+                        value.text = bigSmall(s.substringBefore(' '), s.substringAfter(' ', ""))
+                    }
+                    "humidity" -> {
+                        label.text = miniLabel(key)
+                        val s = WeatherFormat.percent(data.humidity)
+                        value.text = bigSmall(s.dropLast(1), s.takeLast(1))
+                    }
+                    "pressure" -> {
+                        label.text = miniLabel(key)
+                        val s = WeatherFormat.pressure(context, data.pressure)
+                        value.text = bigSmall(s.substringBefore(' '), s.substringAfter(' ', ""))
+                    }
+                    "feels" -> {
+                        label.text = miniLabel(key)
+                        val s = WeatherFormat.temp(context, data.feelsLike)
+                        value.text = bigSmall(s.dropLast(1), s.takeLast(1))
+                    }
+                    "uv" -> {
+                        label.text = miniLabel(key)
+                        value.text = WeatherFormat.uv(context, data.uvIndex)
+                    }
+                    "visibility" -> {
+                        label.text = miniLabel(key)
+                        value.text = WeatherFormat.visibility(context, data.visibility)
+                    }
+                    "dew" -> {
+                        label.text = miniLabel(key)
+                        value.text = WeatherFormat.dewPoint(context, data.dewPoint)
+                    }
+                    "precip" -> {
+                        label.text = miniLabel(key)
+                        val s = WeatherFormat.percent(data.precipitationProb)
+                        value.text = bigSmall(s.dropLast(1), s.takeLast(1))
+                    }
+                    else -> {
+                        label.text = miniLabel("wind")
+                        value.text = bigSmall(WeatherFormat.DASH, "")
+                    }
+                }
+            }
         }
 
         /**
@@ -436,6 +549,7 @@ class CityPagerAdapter(
 
         fun bind(city: City, data: WeatherData?) {
             val b = binding
+            lastData = data
             val rawName = city.name
             val comma = rawName.indexOf(',')
             b.textCity.text = if (comma > 0) rawName.substring(0, comma).trim() else rawName
@@ -457,11 +571,7 @@ class CityPagerAdapter(
                 b.textCondition.text = context.getString(R.string.no_data)
                 b.textFeelsLike.text = ""
                 b.textUpdated.text = context.getString(R.string.loading)
-                b.miniWindLabel.text = context.getString(R.string.wind)
-                b.miniWind.text = bigSmall(WeatherFormat.DASH, "")
-                b.miniHumidity.text = bigSmall(WeatherFormat.DASH, "")
-                b.miniPressure.text = bigSmall(WeatherFormat.DASH, "")
-                b.miniFeels.text = bigSmall(WeatherFormat.DASH, "")
+                applyMini(null)
                 b.sceneView.setWeather(3200, true, 0.0, 0)
                 b.hourlyStrip.setData(emptyList())
                 b.dailyStrip.setData(emptyList())
@@ -480,16 +590,7 @@ class CityPagerAdapter(
                 context,
                 if (data.observationTime > 0) data.observationTime else System.currentTimeMillis()
             )
-            b.miniWindLabel.text = context.getString(R.string.wind) + " " +
-                WeatherFormat.windDirection(context, data.windDirection)
-            val windStr = WeatherFormat.wind(context, data.windSpeed)
-            b.miniWind.text = bigSmall(windStr.substringBefore(' '), windStr.substringAfter(' ', ""))
-            val humStr = WeatherFormat.percent(data.humidity)
-            b.miniHumidity.text = bigSmall(humStr.dropLast(1), humStr.takeLast(1))
-            val pressStr = WeatherFormat.pressure(context, data.pressure)
-            b.miniPressure.text = bigSmall(pressStr.substringBefore(' '), pressStr.substringAfter(' ', ""))
-            val feelsStr = WeatherFormat.temp(context, data.feelsLike)
-            b.miniFeels.text = bigSmall(feelsStr.dropLast(1), feelsStr.takeLast(1))
+            applyMini(data)
             b.sceneView.setWeather(data.conditionCode, day, data.windSpeed, data.windDirection)
             b.hourlyStrip.setData(buildHourlyColumns(data))
             b.dailyStrip.setData(data.dailyForecast.map { d ->
