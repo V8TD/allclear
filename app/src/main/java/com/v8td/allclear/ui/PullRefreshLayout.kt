@@ -3,9 +3,12 @@ package com.v8td.allclear.ui
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
@@ -29,13 +32,12 @@ import kotlin.math.min
  *  - начали ПО ПЛАШКАМ (ниже сцены): едет и тянется ВСЯ конструкция;
  *  - начали ПО СЦЕНЕ: сцена едет ВНИЗ ОТНОСИТЕЛЬНО плашек (плашки держит
  *    нижний упор), сцена уезжает ПОД колоду, сверху обнажается полоса.
- * ОБНАЖЁННАЯ ПОЛОСА = ТОЧНОЕ ПРОДОЛЖЕНИЕ НЕБА СЦЕНЫ: красится тем же цветом
- * (верх градиента сцены) БЕЗ затемнения сверху — никакого шва и никакой
- * «тени», которая выпадала бы сверху при закрытии полосы.
- * Ночью в продолжении — несколько тех же звёзд; днём ничего лишнего.
+ * ОБНАЖЁННАЯ ПОЛОСА — ПРОДОЛЖЕНИЕ НЕБА СЦЕНЫ (без тёмной плиты):
+ * градиент вверх в чуть более глубокий тон, ночью — несколько тех же звёзд.
  * КАПСУЛА ВЫЕЗЖАЕТ ИЗ-ЗА ВЕРХНЕЙ КРОМКИ ТЕЛЕФОНА вместе с тягой
  * (позиция привязана к высоте полосы, сверху обрезается краем экрана)
- * и уезжает за кромку при закрытии — никакого «возникновения».
+ * и уезжает за кромку при закрытии — никакого «возникновения» и никаких
+ * тёмных плит/теней, которые могли бы «выпадать» сверху.
  * Внутри капсулы: каскад шевронов при тяге / кометное кольцо при
  * обновлении / кольцо с галочкой по завершении + надпись.
  * За порогом — обновление в обоих режимах.
@@ -94,7 +96,8 @@ class PullRefreshLayout @JvmOverloads constructor(
         animateShift(0f, overshoot = false)
     }
 
-    private val skyExtPaint = Paint()         // продолжение неба: ТОТ ЖЕ цвет, без тени
+    private val skyExtPaint = Paint()         // продолжение неба
+    private var skyExtColor = 0               // кэш цвета неба (шейдер не пересоздаём зря)
     private val chevPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val capFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -266,19 +269,35 @@ class PullRefreshLayout @JvmOverloads constructor(
         if (state == stateRefresh && windowVisible) postInvalidateOnAnimation()
     }
 
+    /** Чуть более глубокий тон того же неба — для верха продолжения. */
+    private fun deepen(color: Int): Int {
+        val r = (Color.red(color) * 0.8f).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) * 0.8f).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color) * 0.8f).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, b)
+    }
+
     private fun drawBar(canvas: Canvas) {
         if (shift <= 2f * density && state == stateIdle) return
         val cx = width / 2f
         val t = SystemClock.uptimeMillis() / 1000f
 
-        // ОБНАЖЁННАЯ ПОЛОСА = ТОЧНО ТОТ ЖЕ ЦВЕТ НЕБА (без затемнения и без тени):
-        // продолжение сцены без шва, при закрытии ничего тёмного не «выпадает».
+        // ОБНАЖЁННАЯ ПОЛОСА = ПРОДОЛЖЕНИЕ НЕБА (без тёмной плиты).
         val sceneView = pullSceneView
         val sky = sceneView?.skyTopColor()
         if (sky != null) {
-            skyExtPaint.color = sky
-            skyRect.set(0f, 0f, width.toFloat(), shift)
+            if (sky != skyExtColor || skyExtPaint.shader == null) {
+                skyExtColor = sky
+                // Шейдер в единичной высоте; масштабируем канвас — без аллокаций на кадр.
+                skyExtPaint.shader = LinearGradient(
+                    0f, 0f, 0f, 1f, deepen(sky), sky, Shader.TileMode.CLAMP
+                )
+            }
+            canvas.save()
+            canvas.scale(1f, shift)
+            skyRect.set(0f, 0f, width.toFloat(), 1f)
             canvas.drawRect(skyRect, skyExtPaint)
+            canvas.restore()
             // Ночью — несколько тех же звёзд в продолжении; днём ничего лишнего.
             sceneView.drawExtensionStars(canvas, width.toFloat(), shift)
         }
