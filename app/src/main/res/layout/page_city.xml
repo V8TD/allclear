@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ДВА СЛОЯ + КРЮКИ.
-     Слой 1: headerBlock — живая сцена, закреплена фоном вверху.
-     Слой 2: scrollContent — прозрачная прокрутка с колодой плашек cardsDeck;
+     Слой 1: headerBlock — живая сцена, закреплена фоном вверху; мини-строка внутри.
+     Слой 2: scrollContent (DeckScrollView) — прозрачная прокрутка колоды cardsDeck;
+             в покое пропускает касания верхней прозрачной зоны к мини-плашкам;
              прозрачный спейсер cardsSpacer высотой с шапку = «крюки».
-     Слой 3 (служебный): sceneTouchZone — невидимая зона толчка сцены;
-             её высота ограничена ВЕРХОМ мини-строки, чтобы плашки мини-строки
-             свободно принимали тапы и удержания (выбор показателя).
+     Слой 3 (служебный): sceneTouchZone — зона толчка сцены, высота = верх мини-строки.
      Мини-строка: ЧЕТЫРЕ МАТОВЫЕ СКРУГЛЁННЫЕ плашки с откликом на нажатие;
-     тап или удержание = выбор показателя; кегли уменьшены, чтобы всё помещалось. -->
+     тап или удержание = выбор показателя; кегли 10/15sp — всё помещается. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pageRoot"
     android:layout_width="match_parent"
@@ -250,8 +249,9 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Слой 2: плашки. Прозрачная прокрутка поверх сцены. -->
-    <ScrollView
+    <!-- Слой 2: плашки. Прозрачная прокрутка поверх сцены; в покое пропускает
+         касания верхней зоны к мини-плашкам (DeckScrollView). -->
+    <com.v8td.allclear.ui.DeckScrollView
         android:id="@+id/scrollContent"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -490,10 +490,9 @@
                 android:gravity="center"
                 android:textAppearance="@style/TextAppearance.AllClear.Caption" />
         </LinearLayout>
-    </ScrollView>
+    </com.v8td.allclear.ui.DeckScrollView>
 
-    <!-- Служебная зона толчка сцены. Высота = верх мини-строки (из кода),
-         чтобы мини-плашки принимали свои тапы и удержания. -->
+    <!-- Служебная зона толчка сцены. Высота = верх мини-строки (из кода). -->
     <View
         android:id="@+id/sceneTouchZone"
         android:layout_width="match_parent"
