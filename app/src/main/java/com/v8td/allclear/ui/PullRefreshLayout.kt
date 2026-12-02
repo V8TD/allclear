@@ -10,10 +10,13 @@ import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import com.v8td.allclear.R
 import kotlin.math.abs
 import kotlin.math.max
@@ -21,23 +24,21 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Потягиватель обновления в стиле WM8 / Telegram.
- * Тянешь — контент едет с сопротивлением, шевроны проявляются каскадом,
- * на пороге — тик-хаптик. Отпустил ниже порога — пружина назад.
- * Отпустил выше — контент ПЛАВНО возвращается на место отдельной анимацией
- * (без мгновенного прыжка), полоса остаётся сверху поверх сцены.
+ * Потягиватель обновления в стиле WM8 / Telegram. ДВА СЛОЯ + КРЮКИ.
+ * Тяга ВНИЗ из покоя (за сцену ИЛИ за плашки): едет ВСЯ конструкция
+ * (translationY ребёнка), сверху обнажается полоса; за порогом — обновление.
+ * Растягиваются ОБА слоя: плашки ~3.5% и сцена ~2% от верхнего края;
+ * крюки не рвутся — плашки дополнительно следуют за вытянувшимся низом
+ * сцены (translationY = высота сцены * её растяжение).
+ * Отпустил ниже порога — пружина назад; выше — контент плавно возвращается
+ * отдельной анимацией, полоса остаётся сверху поверх сцены.
  * Завершение — 1.2 с «Обновлено только что», полоса уезжает.
- * Движение — только translationY и scaleY (растяжение) ребёнка;
- * границы прокрутки не меняются.
- * Растягивание при потягивании: ребёнок тянется до ~2% от верхнего края,
- * следует за пальцем и плавно уходит в ноль при возврате
- * (только scale, без пересчёта разметки).
  * Кадры перерисовки — только в stateRefresh и только когда окно видимо.
  * Внутри должен лежать ровно один ребёнок — ViewPager2.
  * Защита от зависания полосы: касание во время «готово» уводит полосу
- * плавно, а не оставляет её; таймер скрытия восстанавливается при возврате окна.
- * topInset — высота строки состояния: подложка полосы идёт от самого верха,
- * а шевроны и надпись рисуются НИЖЕ системных иконок.
+ * плавно; таймер скрытия восстанавливается при возврате окна.
+ * topInset — высота строки состояния: подложка полосы от самого верха,
+ * шевроны и надпись НИЖЕ системных иконок.
  */
 class PullRefreshLayout @JvmOverloads constructor(
     context: Context,
@@ -55,8 +56,9 @@ class PullRefreshLayout @JvmOverloads constructor(
     private val barH: Float get() = barHBase + topInset
     private val threshold = 72f * density
     private val maxShift = 120f * density
-    // Растягивание при потягивании: до 2% высоты от верхнего края.
-    private val maxStretch = 0.02f
+    // Растяжение при потягивании: плашки заметнее, сцена мягче.
+    private val cardsStretch = 0.035f
+    private val sceneStretch = 0.02f
 
     private val stateIdle = 0
     private val statePull = 1
@@ -74,6 +76,8 @@ class PullRefreshLayout @JvmOverloads constructor(
     private var closePosted = false
     private var animator: ValueAnimator? = null
     private var childAnimator: ValueAnimator? = null
+    private var pullScene: View? = null
+    private var pullCards: View? = null
 
     private val closeRunnable = Runnable {
         closePosted = false
@@ -106,6 +110,7 @@ class PullRefreshLayout @JvmOverloads constructor(
         closePosted = false
         state = stateRefresh
         thresholdCrossed = false
+        resolveTargets()
         animateChildTo(0f, overshoot = false)
         animateShift(barH, overshoot = false)
         onRefresh()
@@ -125,6 +130,15 @@ class PullRefreshLayout @JvmOverloads constructor(
     private fun applyResistance(dy: Float): Float {
         val t = max(0f, dy)
         return maxShift * (1f - 1f / (1f + t / maxShift))
+    }
+
+    /** Слои текущей страницы: сцена и колода плашек (для растяжения и крюков). */
+    private fun resolveTargets() {
+        val vp = getChildAt(0) as? ViewPager2 ?: return
+        val rv = vp.getChildAt(0) as? RecyclerView ?: return
+        val page = rv.layoutManager?.findViewByPosition(vp.currentItem) ?: return
+        pullScene = page.findViewById(R.id.headerBlock)
+        pullCards = page.findViewById(R.id.cardsDeck)
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
@@ -148,6 +162,7 @@ class PullRefreshLayout @JvmOverloads constructor(
                 if (!pulling && dy > touchSlop && dy > abs(dx) * 1.2f && !canScrollUp()) {
                     pulling = true
                     thresholdCrossed = false
+                    resolveTargets()
                     animator?.cancel()
                     childAnimator?.cancel()
                     return true
@@ -273,13 +288,29 @@ class PullRefreshLayout @JvmOverloads constructor(
         canvas.drawPath(chevPath, chevPaint)
     }
 
-    /** Сдвиг ребёнка + резиновое растяжение от верхнего края (только translation и scale). */
+    /**
+     * Сдвиг всей конструкции + растяжение ОБЕИХ слоёв от верхнего края.
+     * Крюки: плашки следуют за вытянувшимся низом сцены (translationY),
+     * плюс собственное растяжение плашек. Только translation и scale.
+     */
     private fun applyChild() {
         val child = getChildAt(0) ?: return
         child.translationY = childShift
-        // Pivot на верхнем крае ставим один раз (повторный сеттер дал бы лишние invalidate).
-        if (child.pivotY != 0f) child.pivotY = 0f
-        child.scaleY = 1f + maxStretch * (childShift / maxShift).coerceIn(0f, 1f)
+        val t = (childShift / maxShift).coerceIn(0f, 1f)
+        val scene = pullScene
+        val cards = pullCards
+        if (scene != null && cards != null && scene.height > 0) {
+            if (scene.pivotY != 0f) scene.pivotY = 0f
+            val s = 1f + sceneStretch * t
+            scene.scaleY = s
+            if (cards.pivotY != 0f) cards.pivotY = 0f
+            cards.scaleY = 1f + cardsStretch * t
+            cards.translationY = scene.height * (s - 1f)
+        } else {
+            // Страховка: слои не найдены — тянем ребёнка целиком, как раньше.
+            if (child.pivotY != 0f) child.pivotY = 0f
+            child.scaleY = 1f + sceneStretch * t
+        }
     }
 
     private fun animateShift(target: Float, overshoot: Boolean) {
