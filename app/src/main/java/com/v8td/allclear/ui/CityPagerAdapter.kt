@@ -37,11 +37,12 @@ import kotlin.math.roundToInt
  * сжатие держится пока давим (запрет перехвата старшими), отпустил — пружина.
  * Зона толчка sceneTouchZone ограничена ВЕРХОМ мини-строки.
  * DeckScrollView в покое ПРОПУСКАЕТ касания верхней прозрачной зоны вниз,
- * к мини-плашкам: тап/удержание = выбор показателя, плашка светлеет под пальцем.
+ * к мини-плашкам: УДЕРЖАНИЕ = выбор показателя, плашка светлеет под пальцем.
+ * КОРОТКИЙ ТАП по мини-плашке НЕ делает ничего (убран по решению Виктора).
  * Прокрутка ВВЕРХ по плашкам: плашки скользят поверх сцены сами.
  * Тяга ВНИЗ из покоя: PullRefreshLayout; по плашкам — вся конструкция,
  * по сцене — сцена относительно плашек.
- * МИНИ-СТРОКА: четыре МАТОВЫЕ СКРУГЛЁННЫЕ плашки; ТАП или УДЕРЖАНИЕ = меню
+ * МИНИ-СТРОКА: четыре МАТОВЫЕ СКРУГЛЁННЫЕ плашки; ТОЛЬКО УДЕРЖАНИЕ = меню
  * выбора показателя (ветер/влажность/давление/УФ/видимость/ощущается/роса/осадки),
  * выбор сохраняется. УФ компактным числом; кегли 10/15sp — всё помещается.
  * Резина на упорах — штатная Android 12+; вибро-тики VIRTUAL_KEY;
@@ -386,15 +387,17 @@ class CityPagerAdapter(
             else -> context.getString(R.string.wind)
         }
 
-        /** ТАП или УДЕРЖАНИЕ по плашке → выбор показателя; выбор сохраняется. */
+        /**
+         * ТОЛЬКО УДЕРЖАНИЕ по плашке → выбор показателя (короткий тап убран);
+         * выбор сохраняется между запусками.
+         */
         private fun setupMiniChooser() {
             val options = listOf(
                 "wind", "humidity", "pressure", "uv", "visibility", "feels", "dew", "precip"
             )
             for (i in miniTiles.indices) {
-                val open = { anchor: View, long: Boolean ->
-                    if (long) anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    else anchor.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                miniTiles[i].setOnLongClickListener { anchor ->
+                    anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     val keys = miniKeys()
                     val popup = PopupMenu(context, anchor)
                     for ((n, key) in options.withIndex()) {
@@ -409,9 +412,8 @@ class CityPagerAdapter(
                         true
                     }
                     popup.show()
+                    true
                 }
-                miniTiles[i].setOnClickListener { open(it, false) }
-                miniTiles[i].setOnLongClickListener { open(it, true); true }
             }
         }
 
