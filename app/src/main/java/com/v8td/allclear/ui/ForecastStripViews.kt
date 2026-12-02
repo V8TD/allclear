@@ -1,414 +1,412 @@
 package com.v8td.allclear.ui
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.DashPathEffect
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.drawable.Drawable
-import android.os.SystemClock
-import android.util.AttributeSet
-import android.view.MotionEvent
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
+import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewConfiguration
-import androidx.core.content.ContextCompat
-import kotlin.math.abs
+import android.view.ViewGroup
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.v8td.allclear.R
+import com.v8td.allclear.data.City
+import com.v8td.allclear.data.HourlyForecast
+import com.v8td.allclear.data.WeatherData
+import com.v8td.allclear.databinding.PageCityBinding
+import com.v8td.allclear.util.WeatherFormat
+import java.util.Calendar
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
-import kotlin.math.sin
 /**
-Колонка почасового прогноза (одна точка кривой).
-marker: 0 = обычный час, 1 = восход, 2 = закат (колонка-маркер WM8).
-Ветер и мм появятся здесь после расширения моделей провайдеров.
+ Страницы городов для ViewPager2.
+ Стабильные ID — страницы не пересоздаются при обновлении данных.
+ Прогнозы — горизонтальные ленты WM8; в почасовой ленте между часами
+ вставляются колонки-маркеры восхода и заката (как в WM8).
+ Дни недели — короткие (Пн, Вт…), без многоточий.
+ Виброотклик на краях прокрутки — системный VIRTUAL_KEY
+ (проверено на Poco X6 Pro: лёгкий чёткий тик, как переключатели Q-battery).
+ Стрелка-подсказка у заголовка карточки показывает направление продолжения ленты.
+ Мини-строка: значение = цифра крупно + единица мелко (spannable), как в WM8.
+ Шапка: регион мелко сверху → город крупно (поднят) → район мелко под городом.
+ Район берётся из имени «Город, Район» (тумблер района), регион — из city.region.
+ Edge-to-edge: шапка = 320dp сцены НИЖЕ строки состояния + сама строка состояния;
+ текст шапки начинается ниже системных иконок; низ страницы учитывает жестовую полосу.
 */
-data class HourlyColumn(
-val time: String,
-val date: String?,
-val prob: Int?,
-val temp: Double,
-val iconRes: Int,
-val code: Int,
-val marker: Int = 0
-)
-/** Колонка-день ежедневного прогноза (две точки: макс и мин). */
-data class DailyColumn(
-val day: String,
-val date: String,
-val desc: String,
-val iconRes: Int,
-val max: Double,
-val min: Double,
-val prob: Int?
-)
-/**
-База горизонтальных лент прогноза в стиле WM8.
-Колонки начинаются от самого края карточки (без левого поля).
-Кривая сплошная через всю ленту; все аллокации — в setData.
-Защита жеста: при касании ленты горизонтальный свайп защищается от
-старших контейнеров (ViewPager2 листал бы города вместо ленты),
-но НЕ от собственного HorizontalScrollView. Явный вертикальный жест
-снимает защиту — страница и потягивание работают как обычно.
-*/
-open class StripView @JvmOverloads constructor(
-context: Context,
-attrs: AttributeSet? = null
-) : View(context, attrs) {
-protected val d = resources.displayMetrics.density
-protected val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-protected var columns = 0
-protected open val colW = 58f * d
-protected open val stripH = 150f * d
-protected val textSmall = Paint(Paint.ANTI_ALIAS_FLAG)
-protected val textValue = Paint(Paint.ANTI_ALIAS_FLAG)
-protected val textTemp = Paint(Paint.ANTI_ALIAS_FLAG)
-protected val curvePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-protected val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-protected val dotInner = Paint(Paint.ANTI_ALIAS_FLAG)
-protected val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-protected val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-protected val icons = ArrayList<Drawable?>()
-protected val path = Path()
-protected val markerRect = RectF()
-private var tDownX = 0f
-private var tDownY = 0f
-init {
-textSmall.textSize = 11f * d
-textSmall.textAlign = Paint.Align.CENTER
-textSmall.color = 0xFFB0BEC5.toInt()
-textValue.textSize = 13f * d
-textValue.textAlign = Paint.Align.CENTER
-textValue.color = 0xFFECEFF1.toInt()
-textTemp.textSize = 12f * d
-textTemp.textAlign = Paint.Align.CENTER
-textTemp.color = 0xFFECEFF1.toInt()
-curvePaint.style = Paint.Style.STROKE
-curvePaint.strokeWidth = 2f * d
-curvePaint.strokeCap = Paint.Cap.ROUND
-curvePaint.strokeJoin = Paint.Join.ROUND
-dotPaint.style = Paint.Style.FILL
-dotInner.style = Paint.Style.FILL
-dotInner.color = 0xFF263238.toInt()
-dashPaint.style = Paint.Style.STROKE
-dashPaint.strokeWidth = 1f * d
-dashPaint.color = 0x55FFFFFF
-dashPaint.pathEffect = DashPathEffect(floatArrayOf(3f * d, 3f * d), 0f)
-markerPaint.style = Paint.Style.FILL
-markerPaint.color = 0xFFFFC107.toInt()
+class CityPagerAdapter(
+private val context: Context
+) : RecyclerView.Adapter<CityPagerAdapter.PageHolder>() {
+ private val cities = mutableListOf<City>()
+private val weatherMap = mutableMapOf<String, WeatherData?>()
+private val holders = mutableMapOf<Int, PageHolder>()
+private var activePosition = 0
+private var resumed = false
+private var diagnosticText: String? = null
+ init {
+setHasStableIds(true)
 }
-override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-val w = (columns * colW).toInt()
-val h = stripH.toInt()
-setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
+ fun submitCities(list: List<City>) {
+cities.clear()
+cities.addAll(list)
+notifyDataSetChanged()
 }
-override fun onTouchEvent(ev: MotionEvent): Boolean {
-when (ev.actionMasked) {
-MotionEvent.ACTION_DOWN -> {
-tDownX = ev.x
-tDownY = ev.y
-guardHorizontal(true)
+ fun getCity(position: Int): City? = cities.getOrNull(position)
+ fun updateWeather(cityId: String, data: WeatherData?) {
+weatherMap[cityId] = data
+val index = cities.indexOfFirst { it.id == cityId }
+if (index >= 0) notifyItemChanged(index)
 }
-MotionEvent.ACTION_MOVE -> {
-val dx = ev.x - tDownX
-val dy = ev.y - tDownY
-if (abs(dy) > abs(dx) * 1.2f && abs(dy) > touchSlop) guardHorizontal(false)
+ /** Может ли текущая страница прокручиваться вверх (для потягивателя). */
+fun canCurrentPageScrollUp(): Boolean {
+val holder = holders[activePosition] ?: return false
+return holder.binding.scrollContent.canScrollVertically(-1)
+}
+ /** Какая страница видима и активно ли приложение — сцена и живые иконки. */
+fun setActivePage(position: Int, isResumed: Boolean) {
+activePosition = position
+resumed = isResumed
+holders.values.forEach { holder ->
+val pos = holder.bindingAdapterPosition
+val live = pos == position && isResumed
+holder.binding.sceneView.setRunning(live)
+holder.binding.hourlyStrip.setAnimating(live)
 }
 }
-return true
+ /** Диагностика от репозитория: показывается в textAsOf при отсутствии данных. */
+fun setDiagnostic(text: String?) {
+diagnosticText = text
+val holder = holders[activePosition] ?: return
+holder.binding.textAsOf.text = text ?: ""
 }
-/**
-Защита от старших контейнеров, минуя собственный HorizontalScrollView.
-requestDisallowInterceptTouchEvent объявлен в ViewParent (не в View).
-*/
-private fun guardHorizontal(disallow: Boolean) {
-val hsv = parent ?: return
-val above = hsv.parent ?: return
-above.requestDisallowInterceptTouchEvent(disallow)
+ override fun getItemCount(): Int = cities.size
+ override fun getItemId(position: Int): Long = cities[position].id.hashCode().toLong()
+ override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
+val binding = PageCityBinding.inflate(LayoutInflater.from(context), parent, false)
+val holder = PageHolder(binding)
+binding.detailsGrid.layoutManager = GridLayoutManager(context, 2)
+binding.detailsGrid.adapter = holder.tilesAdapter
+return holder
 }
-protected fun cx(i: Int): Float = colW * i + colW / 2f
-protected fun tempLabel(v: Double): String = "${v.roundToInt()}°"
-/** Обрезка длинного описания многоточием (только как страховка). */
-protected fun fit(text: String, maxW: Float, p: Paint): String {
-if (p.measureText(text) <= maxW) return text
-var t = text
-while (t.isNotEmpty() && p.measureText("$t…") > maxW) t = t.dropLast(1)
-return "$t…"
+ override fun onViewAttachedToWindow(holder: PageHolder) {
+super.onViewAttachedToWindow(holder)
+holders[holder.bindingAdapterPosition] = holder
+val live = holder.bindingAdapterPosition == activePosition && resumed
+holder.binding.sceneView.setRunning(live)
+holder.binding.hourlyStrip.setAnimating(live)
 }
-protected fun loadIcons(resIds: List<Int>) {
-icons.clear()
-for (r in resIds) icons.add(if (r == 0) null else ContextCompat.getDrawable(context, r))
+ override fun onViewDetachedFromWindow(holder: PageHolder) {
+holders.remove(holder.bindingAdapterPosition)
+holder.binding.sceneView.setRunning(false)
+holder.binding.hourlyStrip.setAnimating(false)
+super.onViewDetachedFromWindow(holder)
 }
-protected fun drawIcon(
-canvas: Canvas,
-i: Int,
-centerY: Float,
-size: Float,
-dx: Float = 0f,
-dy: Float = 0f
-) {
-val dr = icons.getOrNull(i) ?: return
-val x = cx(i) + dx
-val y = centerY + dy
-dr.setBounds(
-(x - size / 2f).toInt(), (y - size / 2f).toInt(),
-(x + size / 2f).toInt(), (y + size / 2f).toInt()
-)
-dr.draw(canvas)
+ override fun onBindViewHolder(holder: PageHolder, position: Int) {
+val city = cities[position]
+val data = weatherMap[city.id]
+holder.bind(city, data)
+holders[position] = holder
+val live = position == activePosition && resumed
+holder.binding.sceneView.setRunning(live)
+holder.binding.hourlyStrip.setAnimating(live)
 }
-/** Сплошная сглаженная кривая через точки колонок + точки-маркеры. */
-protected fun drawCurve(canvas: Canvas, ys: FloatArray, color: Int) {
-if (ys.isEmpty()) return
-curvePaint.color = color
-path.reset()
-path.moveTo(cx(0), ys[0])
-for (i in 0 until ys.size - 1) {
-val i0 = if (i > 0) i - 1 else i
-val i3 = if (i + 2 < ys.size) i + 2 else i + 1
-val x1 = cx(i); val y1 = ys[i]
-val x2 = cx(i + 1); val y2 = ys[i + 1]
-val c1x = x1 + (x2 - cx(i0)) / 6f
-val c1y = y1 + (y2 - ys[i0]) / 6f
-val c2x = x2 - (cx(i3) - x1) / 6f
-val c2y = y2 - (ys[i3] - y1) / 6f
-path.cubicTo(c1x, c1y, c2x, c2y, x2, y2)
+ /** Часы + маркеры восхода/заката в хронологическом порядке. */
+private fun buildHourlyColumns(data: WeatherData): List<HourlyColumn> {
+val hours = data.hourlyForecast
+if (hours.isEmpty()) return emptyList()
+val start = hours.first().time
+val end = hours.last().time
+  val points = ArrayList<Triple<Long, Int, HourlyForecast?>>()
+ for (h in hours) points.add(Triple(h.time, 0, h))
+ if (data.sunrise in start..end) points.add(Triple(data.sunrise, 1, null))
+ if (data.sunset in start..end && data.sunset > data.sunrise) {
+     points.add(Triple(data.sunset, 2, null))
+ }
+ points.sortBy { it.first }
+
+ val result = ArrayList<HourlyColumn>(points.size)
+ var lastCode = hours.first().conditionCode
+ for ((idx, p) in points.withIndex()) {
+     val (t, marker, h) = p
+     val temp = h?.temp ?: interpolatedTemp(points, idx)
+     val code = h?.conditionCode ?: lastCode
+     lastCode = code
+     result.add(
+         HourlyColumn(
+             time = if (idx == 0 && marker == 0) context.getString(R.string.now)
+                 else WeatherFormat.time(t),
+             date = WeatherFormat.shortDate(t),
+             prob = h?.precipProb?.takeIf { it >= 0 },
+             temp = temp,
+             iconRes = if (h != null) WeatherIcons.iconFor(code, h.isDay) else 0,
+             code = code,
+             marker = marker
+         )
+     )
+ }
+ return result
+ }
+ /** Температура маркера — линейно между соседними часами. */
+private fun interpolatedTemp(
+points: List<Triple<Long, Int, HourlyForecast?>>,
+idx: Int
+): Double {
+val t = points[idx].first
+var before: HourlyForecast? = null
+var after: HourlyForecast? = null
+for (i in idx - 1 downTo 0) {
+val h = points[i].third
+if (h != null) { before = h; break }
 }
-canvas.drawPath(path, curvePaint)
-dotPaint.color = color
-for (i in ys.indices) {
-canvas.drawCircle(cx(i), ys[i], 3.2f * d, dotPaint)
-canvas.drawCircle(cx(i), ys[i], 1.6f * d, dotInner)
+for (i in idx + 1 until points.size) {
+val h = points[i].third
+if (h != null) { after = h; break }
 }
+if (before == null && after == null) return 0.0
+if (before == null) return after!!.temp
+if (after == null) return before.temp
+val span = (after.time - before.time).toDouble()
+if (span <= 0.0) return before.temp
+val k = (t - before.time) / span
+return before.temp + (after.temp - before.temp) * k
 }
-protected fun bandY(value: Double, mn: Double, mx: Double, top: Float, bottom: Float): Float {
-val span = if (mx - mn < 0.001) 1.0 else mx - mn
-return (bottom - ((value - mn) / span) * (bottom - top)).toFloat()
-}
-/** Пунктирная вертикаль колонки (Сейчас / восход / закат). */
-protected fun drawDash(canvas: Canvas, i: Int, fromY: Float, toY: Float) {
-val x = cx(i)
-canvas.drawLine(x, fromY, x, toY, dashPaint)
-}
-/** Маркер восхода/заката: половинка солнца с лучами и стрелкой вверх/вниз. */
-protected fun drawSunMarker(canvas: Canvas, i: Int, y: Float, rise: Boolean) {
-val x = cx(i)
-val r = 5f * d
-markerRect.set(x - r, y - r, x + r, y + r)
-canvas.drawArc(markerRect, 180f, 180f, true, markerPaint)
-canvas.drawLine(x - r - 3f * d, y, x - r - 1f * d, y, markerPaint)
-canvas.drawLine(x + r + 1f * d, y, x + r + 3f * d, y, markerPaint)
-canvas.drawLine(x, y - r - 3f * d, x, y - r - 1f * d, markerPaint)
-val ay = y - r - 6f * d
-val tip = if (rise) ay - 5f * d else ay + 5f * d
-canvas.drawLine(x, ay, x, tip, markerPaint)
-canvas.drawLine(x, tip, x - 2.5f * d, tip + (if (rise) 2.5f * d else -2.5f * d), markerPaint)
-canvas.drawLine(x, tip, x + 2.5f * d, tip + (if (rise) 2.5f * d else -2.5f * d), markerPaint)
-}
-}
-/**
-ПОЧАСОВОЙ ПРОГНОЗ WM8: % / кривая / иконка в КАЖДОЙ колонке (живая,
-мягко дрейфует) / время / дата. Анимация включается только для видимой
-страницы активного приложения и полностью останавливается иначе.
-*/
-class HourlyStripView @JvmOverloads constructor(
-context: Context,
-attrs: AttributeSet? = null
-) : StripView(context, attrs) {
-override val colW = 58f * d
-override val stripH = 150f * d
-private var cols: List<HourlyColumn> = emptyList()
-private var ys = FloatArray(0)
-private var animating = false
-fun setAnimating(on: Boolean) {
-if (on == animating) return
-animating = on
-if (on) postInvalidateOnAnimation() else invalidate()
-}
-fun setData(list: List<HourlyColumn>) {
-cols = list
-columns = list.size
-loadIcons(list.map { it.iconRes })
-var mn = Double.MAX_VALUE
-var mx = -Double.MAX_VALUE
-for (c in list) { mn = min(mn, c.temp); mx = max(mx, c.temp) }
-if (list.isEmpty()) { mn = 0.0; mx = 1.0 }
-if (mx - mn < 1.0) { mn -= 1.0; mx += 1.0 }
-ys = FloatArray(list.size) { i -> bandY(list[i].temp, mn, mx, 46f * d, 78f * d) }
-requestLayout()
-invalidate()
-}
-override fun onDraw(canvas: Canvas) {
-if (cols.isEmpty()) return
-for (i in cols.indices) {
-val c = cols[i]
-val x = cx(i)
-if (i == 0 || c.marker != 0) drawDash(canvas, i, 40f * d, 140f * d)
-if (c.marker == 0) {
-textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-canvas.drawText(if (c.prob != null) "${c.prob}%" else "—", x, 18f * d, textSmall)
-textTemp.color = 0xFFECEFF1.toInt()
-canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
-} else {
-drawSunMarker(canvas, i, ys[i] - 10f * d, rise = c.marker == 1)
-}
-}
-drawCurve(canvas, ys, 0xFF4FC3F7.toInt())
-val t = SystemClock.uptimeMillis() / 1000f
-for (i in cols.indices) {
-val c = cols[i]
-val x = cx(i)
-if (c.marker == 0) {
-// Иконка в каждой колонке; лёгкий живой дрейф, свой у каждой.
-val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
-val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
-drawIcon(canvas, i, 98f * d, 22f * d, dx, dy)
-}
-textValue.color = 0xFFECEFF1.toInt()
-canvas.drawText(c.time, x, 122f * d, textValue)
-if (c.date != null) {
-textSmall.color = 0xFF78909C.toInt()
-canvas.drawText(c.date, x, 136f * d, textSmall)
-}
-}
-if (animating) postInvalidateOnAnimation()
-}
-}
-/**
-ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8: день / дата / иконка / описание / кривые макс и мин / % + капля.
-Ширина колонки подбирается так, чтобы ровно 5 дней помещались от края до края.
-*/
-class DailyStripView @JvmOverloads constructor(
-context: Context,
-attrs: AttributeSet? = null
-) : StripView(context, attrs) {
-override var colW = 72f * d
-override val stripH = 210f * d
-private var cols: List<DailyColumn> = emptyList()
-private var ysMax = FloatArray(0)
-private var ysMin = FloatArray(0)
-private val dropPath = Path()
-override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-// Ширина видимой области (карточки) делится на 5 колонок.
-val viewport = (parent as? View)?.width?.takeIf { it > 0 }
-?: (resources.displayMetrics.widthPixels - (20f * d).toInt())
-colW = viewport / 5f
-super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-}
-fun setData(list: List<DailyColumn>) {
-cols = list
-columns = list.size
-loadIcons(list.map { it.iconRes })
-var mnMax = Double.MAX_VALUE; var mxMax = -Double.MAX_VALUE
-var mnMin = Double.MAX_VALUE; var mxMin = -Double.MAX_VALUE
-for (c in list) {
-mnMax = min(mnMax, c.max); mxMax = max(mxMax, c.max)
-mnMin = min(mnMin, c.min); mxMin = max(mxMin, c.min)
-}
-if (list.isEmpty()) { mnMax = 0.0; mxMax = 1.0; mnMin = 0.0; mxMin = 1.0 }
-if (mxMax - mnMax < 1.0) { mnMax -= 1.0; mxMax += 1.0 }
-if (mxMin - mnMin < 1.0) { mnMin -= 1.0; mxMin += 1.0 }
-ysMax = FloatArray(list.size) { i -> bandY(list[i].max, mnMax, mxMax, 100f * d, 128f * d) }
-ysMin = FloatArray(list.size) { i -> bandY(list[i].min, mnMin, mxMin, 152f * d, 180f * d) }
-requestLayout()
-invalidate()
-}
-override fun onDraw(canvas: Canvas) {
-if (cols.isEmpty()) return
-for (i in cols.indices) {
-val c = cols[i]
-val x = cx(i)
-textValue.color = if (i < 2) 0xFF4FC3F7.toInt() else 0xFFECEFF1.toInt()
-canvas.drawText(c.day, x, 18f * d, textValue)
-textSmall.color = 0xFF78909C.toInt()
-canvas.drawText(c.date, x, 32f * d, textSmall)
-drawIcon(canvas, i, 52f * d, 26f * d)
-textSmall.color = 0xFFB0BEC5.toInt()
-canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 78f * d, textSmall)
-textTemp.color = 0xFFECEFF1.toInt()
-canvas.drawText(tempLabel(c.max), x, ysMax[i] - 6f * d, textTemp)
-textTemp.color = 0xFFB0BEC5.toInt()
-canvas.drawText(tempLabel(c.min), x, ysMin[i] + 14f * d, textTemp)
-}
-drawCurve(canvas, ysMax, 0xFFFF9800.toInt())
-drawCurve(canvas, ysMin, 0xFF4FC3F7.toInt())
-for (i in cols.indices) {
-val c = cols[i]
-val x = cx(i)
-textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-if (c.prob != null) {
-val probText = "${c.prob}%"
-val textW = textSmall.measureText(probText)
-// Капля вдвое крупнее прежней (r 6dp); отступ 9dp держит зазор до цифр.
-val dropX = x + textW / 2f + 9f * d
-val dropY = 198f * d
-val r = 6f * d
-dropPath.reset()
-dropPath.moveTo(dropX, dropY - r * 1.2f)
-dropPath.cubicTo(dropX + r, dropY - r * 0.2f, dropX + r, dropY + r * 0.8f, dropX, dropY + r)
-dropPath.cubicTo(dropX - r, dropY + r * 0.8f, dropX - r, dropY - r * 0.2f, dropX, dropY - r * 1.2f)
-dropPath.close()
-canvas.drawPath(dropPath, textSmall)
-canvas.drawText(probText, x, 202f * d, textSmall)
-} else {
-canvas.drawText("—", x, 202f * d, textSmall)
-}
-}
-}
-}
-/**
-Стрелка-подсказка прокрутки ленты возле заголовка карточки.
-Одно семейство знаков: линия с наконечниками.
-mode 0 = вправо (короткая линия), 1 = двусторонняя (УДЛИНЁННАЯ линия,
-две стрелки встык), 2 = влево (короткая линия).
-Если лента помещается целиком — вид скрыт. Без аллокаций в onDraw.
-*/
-class ScrollHintArrowView @JvmOverloads constructor(
-context: Context,
-attrs: AttributeSet? = null
-) : View(context, attrs) {
-private val d = resources.displayMetrics.density
-private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-private val path = Path()
-var mode = 0
-set(v) {
-if (field != v) {
-field = v
-invalidate()
-}
-}
-init {
-paint.style = Paint.Style.STROKE
-paint.strokeWidth = 1.6f * d
-paint.strokeCap = Paint.Cap.ROUND
-paint.strokeJoin = Paint.Join.ROUND
-paint.color = 0xFF78909C.toInt()
-}
-override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-val s = (16f * d).toInt()
-setMeasuredDimension(resolveSize(s, widthMeasureSpec), resolveSize(s, heightMeasureSpec))
-}
-override fun onDraw(canvas: Canvas) {
-val cx = width / 2f
-val cy = height / 2f
-// Двусторонняя — длиннее, чтобы две стрелки читались раздельно.
-val half = if (mode == 1) 7.5f * d else 5f * d
-val hw = 3f * d
-val hh = 2.6f * d
-path.reset()
-// Хвостик (линия) — всегда.
-path.moveTo(cx - half, cy)
-path.lineTo(cx + half, cy)
-// Наконечник вправо.
-if (mode == 0 || mode == 1) {
-path.moveTo(cx + half - hw, cy - hh)
-path.lineTo(cx + half, cy)
-path.lineTo(cx + half - hw, cy + hh)
-}
-// Наконечник влево.
-if (mode == 2 || mode == 1) {
-path.moveTo(cx - half + hw, cy - hh)
-path.lineTo(cx - half, cy)
-path.lineTo(cx - half + hw, cy + hh)
-}
-canvas.drawPath(path, paint)
-}
+ inner class PageHolder(val binding: PageCityBinding) :
+RecyclerView.ViewHolder(binding.root) {
+  val tilesAdapter = DetailTilesAdapter(context)
+  private var scrollListenersAttached = false
+
+  init {
+      setupScrollHaptics()
+      setupInsets()
+  }
+
+  /**
+   Системные отступы: сцена шапки уходит под строку состояния,
+   поэтому высота шапки = 320dp + строка состояния, текст начинается
+   ниже иконок, а низ страницы не заезжает под жестовую полосу.
+  */
+  private fun setupInsets() {
+      val dens = binding.root.resources.displayMetrics.density
+      val baseHeader = (320f * dens).toInt()
+      val baseTextTop = (6f * dens).toInt()
+      ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
+          val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+          val hb = binding.headerBlock
+          val lp = hb.layoutParams
+          val target = baseHeader + bars.top
+          if (lp.height != target) {
+              lp.height = target
+              hb.layoutParams = lp
+          }
+          val ht = binding.headerText
+          ht.setPaddingRelative(
+              ht.paddingStart, bars.top + baseTextTop, ht.paddingEnd, ht.paddingBottom
+          )
+          v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom)
+          insets
+      }
+      binding.root.post { ViewCompat.requestApplyInsets(binding.root) }
+  }
+
+  /**
+   Лёгкий чёткий тик на краю прокрутки — системный UI-канал
+   (тот же, что у переключателей и ползунков). Сила настроена
+   производителем телефона, разрешение VIBRATE не нужно.
+  */
+  private fun triggerEdgeHaptic() {
+      binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+  }
+
+  /** Направление стрелки-подсказки по текущему положению ленты. */
+  private fun refreshHint(hsv: HorizontalScrollView, hint: ScrollHintArrowView) {
+      val maxScroll = max(0, (hsv.getChildAt(0)?.width ?: 0) - hsv.width)
+      if (maxScroll <= 0) {
+          hint.visibility = View.GONE
+          return
+      }
+      hint.visibility = View.VISIBLE
+      val x = hsv.scrollX
+      hint.mode = when {
+          x <= 0 -> 0
+          x >= maxScroll - 1 -> 2
+          else -> 1
+      }
+  }
+
+  private fun setupScrollHaptics() {
+      if (scrollListenersAttached) return
+      scrollListenersAttached = true
+      val haptic = { triggerEdgeHaptic() }
+
+      fun attachHorizontal(hsv: HorizontalScrollView, hint: ScrollHintArrowView) {
+          var leftNotified = false
+          var rightNotified = false
+          hsv.setOnScrollChangeListener { v, scrollX, _, _, _ ->
+              val maxScroll = max(0, (v as ViewGroup).getChildAt(0).width - v.width)
+              val isLeft = scrollX <= 0
+              val isRight = scrollX >= maxScroll - 1
+
+              if (isLeft && !leftNotified) { haptic(); leftNotified = true }
+              else if (!isLeft) leftNotified = false
+
+              if (isRight && !rightNotified) { haptic(); rightNotified = true }
+              else if (!isRight) rightNotified = false
+
+              refreshHint(hsv, hint)
+          }
+          hsv.post { refreshHint(hsv, hint) }
+      }
+
+      fun attachVertical(sv: ScrollView) {
+          var topNotified = false
+          var bottomNotified = false
+          sv.setOnScrollChangeListener { v, _, scrollY, _, _ ->
+              val maxScroll = max(0, (v as ViewGroup).getChildAt(0).height - v.height)
+              val isTop = scrollY <= 0
+              val isBottom = scrollY >= maxScroll - 1
+
+              if (isTop && !topNotified) { haptic(); topNotified = true }
+              else if (!isTop) topNotified = false
+
+              if (isBottom && !bottomNotified) { haptic(); bottomNotified = true }
+              else if (!isBottom) bottomNotified = false
+          }
+      }
+
+      attachHorizontal(binding.hourlyScroll, binding.hourlyHint)
+      attachHorizontal(binding.dailyScroll, binding.dailyHint)
+      attachVertical(binding.scrollContent)
+  }
+
+  /** Значение мини-строки: цифра крупно + единица мелко (как в WM8). */
+  private fun bigSmall(value: String, unit: String): CharSequence {
+      if (unit.isEmpty()) return value
+      val sb = SpannableStringBuilder(value)
+      val start = sb.length
+      sb.append(' ').append(unit)
+      sb.setSpan(RelativeSizeSpan(0.62f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+      return sb
+  }
+
+ fun bind(city: City, data: WeatherData?) {
+     val b = binding
+     // Имя может быть «Город, Район»: город отдельно, район мелкой строкой ниже.
+     val rawName = city.name
+     val comma = rawName.indexOf(',')
+     b.textCity.text = if (comma > 0) rawName.substring(0, comma).trim() else rawName
+     val district = if (comma > 0) rawName.substring(comma + 1).trim() else null
+     if (district != null) {
+         b.textDistrict.visibility = View.VISIBLE
+         b.textDistrict.text = district
+     } else {
+         b.textDistrict.visibility = View.GONE
+     }
+     if (city.region != null) {
+         b.textRegion.visibility = View.VISIBLE
+         b.textRegion.text = city.region
+     } else {
+         b.textRegion.visibility = View.GONE
+     }
+
+     if (data == null) {
+         b.textBigTemp.text = WeatherFormat.DASH
+         b.textCondition.text = context.getString(R.string.no_data)
+         b.textFeelsLike.text = ""
+         b.textUpdated.text = context.getString(R.string.loading)
+         b.miniWindLabel.text = context.getString(R.string.wind)
+         b.miniWind.text = bigSmall(WeatherFormat.DASH, "")
+         b.miniHumidity.text = bigSmall(WeatherFormat.DASH, "")
+         b.miniPressure.text = bigSmall(WeatherFormat.DASH, "")
+         b.miniFeels.text = bigSmall(WeatherFormat.DASH, "")
+         b.sceneView.setWeather(3200, true, 0.0, 0)
+         b.hourlyStrip.setData(emptyList())
+         b.dailyStrip.setData(emptyList())
+         b.sunArcView.setSunTimes(0L, 0L)
+         tilesAdapter.submit(null)
+         bindAstronomy(null)
+         b.textAsOf.text = diagnosticText ?: ""
+         return
+     }
+
+     val day = isDayNow(data)
+     b.textBigTemp.text = WeatherFormat.temp(context, data.temperature)
+     b.textCondition.text = data.description
+     b.textFeelsLike.text = context.getString(R.string.feels_like) + " " +
+         WeatherFormat.temp(context, data.feelsLike)
+     b.textUpdated.text = WeatherFormat.updatedAgo(
+         context,
+         if (data.observationTime > 0) data.observationTime else System.currentTimeMillis()
+     )
+     // Мини-строка WM8: направление ветра — в надпись, скорость — крупно, единица — мелко.
+     b.miniWindLabel.text = context.getString(R.string.wind) + " " +
+         WeatherFormat.windDirection(context, data.windDirection)
+     val windStr = WeatherFormat.wind(context, data.windSpeed)
+     b.miniWind.text = bigSmall(windStr.substringBefore(' '), windStr.substringAfter(' ', ""))
+     val humStr = WeatherFormat.percent(data.humidity)
+     b.miniHumidity.text = bigSmall(humStr.dropLast(1), humStr.takeLast(1))
+     val pressStr = WeatherFormat.pressure(context, data.pressure)
+     b.miniPressure.text = bigSmall(pressStr.substringBefore(' '), pressStr.substringAfter(' ', ""))
+     val feelsStr = WeatherFormat.temp(context, data.feelsLike)
+     b.miniFeels.text = bigSmall(feelsStr.dropLast(1), feelsStr.takeLast(1))
+     b.sceneView.setWeather(data.conditionCode, day, data.windSpeed, data.windDirection)
+
+     b.hourlyStrip.setData(buildHourlyColumns(data))
+     b.dailyStrip.setData(data.dailyForecast.map { d ->
+         DailyColumn(
+             day = WeatherFormat.dayLabel(context, d.date),
+             date = WeatherFormat.shortDate(d.date),
+             desc = WeatherIcons.conditionName(context, d.conditionCode),
+             iconRes = WeatherIcons.iconFor(d.conditionCode, true),
+             max = d.tempMax,
+             min = d.tempMin,
+             prob = if (d.precipProb >= 0) d.precipProb else null
+         )
+     })
+
+     tilesAdapter.submit(data)
+     bindAstronomy(data)
+     val asOfTime = if (data.observationTime > 0) data.observationTime
+         else System.currentTimeMillis()
+     b.textAsOf.text = context.getString(
+         R.string.as_of,
+         WeatherFormat.shortDate(asOfTime) + ", " + WeatherFormat.time(asOfTime)
+     )
+ }
+
+ private fun bindAstronomy(data: WeatherData?) {
+     val b = binding
+     if (data == null) {
+         b.textSunrise.text = WeatherFormat.DASH
+         b.textSunset.text = WeatherFormat.DASH
+         b.textDayLength.text = ""
+         b.textMoonPhase.text = WeatherFormat.moonPhaseName(context)
+         b.moonView.setPhase(WeatherFormat.moonIllumination(), waxing = true)
+         b.sunArcView.setSunTimes(0L, 0L)
+         return
+     }
+     b.textSunrise.text = context.getString(R.string.sunrise) + " " +
+         WeatherFormat.time(data.sunrise)
+     b.textSunset.text = context.getString(R.string.sunset) + " " +
+         WeatherFormat.time(data.sunset)
+     b.textDayLength.text = context.getString(R.string.day_length) + ": " +
+         WeatherFormat.dayLength(context, data.sunrise, data.sunset)
+     b.textMoonPhase.text = WeatherFormat.moonPhaseName(context)
+     val phaseIndex = WeatherFormat.moonPhaseIndex()
+     b.moonView.setPhase(WeatherFormat.moonIllumination(), waxing = phaseIndex in 1..3)
+     b.sunArcView.setSunTimes(data.sunrise, data.sunset)
+ }
+
+ /** День сейчас: по восходу/закату, иначе по почасовому флагу, иначе по часам. */
+ private fun isDayNow(data: WeatherData): Boolean {
+     val now = System.currentTimeMillis()
+     if (data.sunrise > 0 && data.sunset > data.sunrise) {
+         return now in data.sunrise..data.sunset
+     }
+     data.hourlyForecast.firstOrNull()?.let { return it.isDay }
+     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+     return hour in 7..20
+ }
+ }
 }
