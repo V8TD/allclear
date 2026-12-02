@@ -24,12 +24,14 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Потягиватель обновления в стиле WM8 / Telegram. ДВА СЛОЯ + КРЮКИ.
- * Тяга ВНИЗ из покоя (за сцену ИЛИ за плашки): едет ВСЯ конструкция
- * (translationY ребёнка), сверху обнажается полоса; за порогом — обновление.
- * Растягиваются ОБА слоя: плашки ~3.5% и сцена ~2% от верхнего края;
- * крюки не рвутся — плашки дополнительно следуют за вытянувшимся низом
- * сцены (translationY = высота сцены * её растяжение).
+ * Потягиватель обновления в стиле WM8 / Telegram. ДВА СЛОЯ, СДВИГ ОТНОСИТЕЛЬНЫЙ.
+ * Тяга ВНИЗ из покоя: СЦЕНА едет вниз ОТНОСИТЕЛЬНО плашек (плашки держит
+ * нижний упор — они остаются на месте), сцена уезжает ПОД колоду плашек,
+ * сверху обнажается полоса. Растягиваются оба слоя от верхнего края:
+ * плашки ~3.5% (заметно), сцена ~2% (мягко). За порогом — обновление.
+ * Индикация — МАТОВАЯ ОВАЛЬНАЯ КАПСУЛА, парящая в полосе («стекло»):
+ * внутри слева знак (каскад шевронов при тяге / кометное кольцо при
+ * обновлении / кольцо с галочкой по завершении), справа надпись.
  * Отпустил ниже порога — пружина назад; выше — контент плавно возвращается
  * отдельной анимацией, полоса остаётся сверху поверх сцены.
  * Завершение — 1.2 с «Обновлено только что», полоса уезжает.
@@ -38,7 +40,7 @@ import kotlin.math.sin
  * Защита от зависания полосы: касание во время «готово» уводит полосу
  * плавно; таймер скрытия восстанавливается при возврате окна.
  * topInset — высота строки состояния: подложка полосы от самого верха,
- * шевроны и надпись НИЖЕ системных иконок.
+ * капсула и надпись НИЖЕ системных иконок.
  */
 class PullRefreshLayout @JvmOverloads constructor(
     context: Context,
@@ -71,7 +73,7 @@ class PullRefreshLayout @JvmOverloads constructor(
     private var pulling = false
     private var thresholdCrossed = false
     private var shift = 0f        // высота полосы
-    private var childShift = 0f   // сдвиг содержимого (отдельная анимация)
+    private var childShift = 0f   // сдвиг сцены (отдельная анимация)
     private var windowVisible = true
     private var closePosted = false
     private var animator: ValueAnimator? = null
@@ -88,8 +90,22 @@ class PullRefreshLayout @JvmOverloads constructor(
     private val barBgPaint = Paint()
     private val chevPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val capShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val capFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val capStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val chevPath = Path()
+    private val markPath = Path()
     private val barRect = RectF()
+    private val capRect = RectF()
+    private val ringRect = RectF()
+
+    // Геометрия матовой капсулы.
+    private val capH = 34f * density
+    private val capPad = 14f * density
+    private val iconBox = 22f * density
+    private val iconGap = 8f * density
 
     init {
         barBgPaint.color = 0xCC263238.toInt()
@@ -99,8 +115,22 @@ class PullRefreshLayout @JvmOverloads constructor(
         chevPaint.strokeJoin = Paint.Join.ROUND
         chevPaint.color = 0xFF4FC3F7.toInt()
         labelPaint.textSize = 11f * density
-        labelPaint.textAlign = Paint.Align.CENTER
-        labelPaint.color = 0xFFB0BEC5.toInt()
+        labelPaint.textAlign = Paint.Align.LEFT
+        labelPaint.color = 0xFFECEFF1.toInt()
+        capShadowPaint.color = 0x50000000
+        capFillPaint.color = 0x2EFFFFFF   // матовое светлое стекло
+        capStrokePaint.style = Paint.Style.STROKE
+        capStrokePaint.strokeWidth = 1f * density
+        capStrokePaint.color = 0x55FFFFFF
+        ringPaint.style = Paint.Style.STROKE
+        ringPaint.strokeWidth = 2.5f * density
+        ringPaint.strokeCap = Paint.Cap.ROUND
+        ringPaint.color = 0xFF4FC3F7.toInt()
+        markPaint.style = Paint.Style.STROKE
+        markPaint.strokeWidth = 2.2f * density
+        markPaint.strokeCap = Paint.Cap.ROUND
+        markPaint.strokeJoin = Paint.Join.ROUND
+        markPaint.color = 0xFFECEFF1.toInt()
     }
 
     /** Запуск обновления из кода (кнопка). Идемпотентен. */
@@ -132,7 +162,7 @@ class PullRefreshLayout @JvmOverloads constructor(
         return maxShift * (1f - 1f / (1f + t / maxShift))
     }
 
-    /** Слои текущей страницы: сцена и колода плашек (для растяжения и крюков). */
+    /** Слои текущей страницы: сцена и колода плашек. */
     private fun resolveTargets() {
         val vp = getChildAt(0) as? ViewPager2 ?: return
         val rv = vp.getChildAt(0) as? RecyclerView ?: return
@@ -236,45 +266,70 @@ class PullRefreshLayout @JvmOverloads constructor(
         val inner = shift - topInset
         if (inner <= 4f * density) return
         val y0 = topInset.toFloat()
+
+        val text = when (state) {
+            stateDone -> context.getString(R.string.updated_just_now)
+            stateRefresh -> context.getString(R.string.refresh_running)
+            else -> context.getString(
+                if (thresholdCrossed) R.string.refresh_release else R.string.refresh_pull
+            )
+        }
+        // Матовая овальная капсула, парящая в полосе.
+        val textW = labelPaint.measureText(text)
+        val capW = capPad * 2f + iconBox + iconGap + textW
+        val capTop = y0 + (inner - capH) / 2f
+        val left = cx - capW / 2f
+        capRect.set(left, capTop, left + capW, capTop + capH)
+        val r = capH / 2f
+        capShadowPaint.alpha = (80 * progress).toInt()
+        canvas.drawRoundRect(
+            left, capTop + 1.5f * density, left + capW, capTop + capH + 1.5f * density, r, r,
+            capShadowPaint
+        )
+        capFillPaint.alpha = (46 * progress).toInt()
+        canvas.drawRoundRect(capRect, r, r, capFillPaint)
+        capStrokePaint.alpha = (85 * progress).toInt()
+        canvas.drawRoundRect(capRect, r, r, capStrokePaint)
+
+        val ix = left + capPad + iconBox / 2f
+        val iy = capTop + capH / 2f
         when (state) {
             stateDone -> {
-                chevPaint.alpha = base
-                chevron(canvas, cx, y0 + inner * 0.30f, up = true)
-                labelPaint.alpha = base
-                canvas.drawText(
-                    context.getString(R.string.updated_just_now), cx, y0 + inner * 0.82f, labelPaint
-                )
+                ringPaint.alpha = base
+                ringRect.set(ix - 8f * density, iy - 8f * density, ix + 8f * density, iy + 8f * density)
+                canvas.drawArc(ringRect, 0f, 360f, false, ringPaint)
+                markPaint.alpha = base
+                markPath.reset()
+                markPath.moveTo(ix - 4f * density, iy)
+                markPath.lineTo(ix - 1f * density, iy + 3f * density)
+                markPath.lineTo(ix + 5f * density, iy - 4f * density)
+                canvas.drawPath(markPath, markPaint)
             }
             stateRefresh -> {
-                for (k in 0..2) {
-                    val phase = (t * 1.1f + k * 0.33f) % 1f
-                    val y = y0 + inner * 0.18f + phase * 18f * density
-                    chevPaint.alpha = (base * sin(phase * Math.PI.toFloat())).toInt()
-                    chevron(canvas, cx, y, up = false)
+                // Кометное кольцо: 24 сегмента с затухающим хвостом.
+                val rot = (t * 320f) % 360f
+                ringRect.set(ix - 8f * density, iy - 8f * density, ix + 8f * density, iy + 8f * density)
+                for (s in 0..23) {
+                    val k = s / 23f
+                    ringPaint.alpha = (base * k * k).toInt()
+                    canvas.drawArc(ringRect, rot + s * 15f, 16f, false, ringPaint)
                 }
-                labelPaint.alpha = base
-                canvas.drawText(
-                    context.getString(R.string.refresh_running), cx, y0 + inner * 0.86f, labelPaint
-                )
             }
             else -> {
                 for (k in 0..2) {
                     val appear = ((progress - k * 0.15f) / 0.3f).coerceIn(0f, 1f)
                     chevPaint.alpha = (255 * appear).toInt()
-                    chevron(canvas, cx, y0 + inner * 0.22f + k * 7f * density, up = false)
-                }
-                if (shift > 24f * density + topInset) {
-                    labelPaint.alpha = base
-                    val text = if (thresholdCrossed) R.string.refresh_release else R.string.refresh_pull
-                    canvas.drawText(context.getString(text), cx, y0 + inner * 0.86f, labelPaint)
+                    chevron(canvas, ix, iy - 5f * density + k * 5f * density, up = thresholdCrossed)
                 }
             }
         }
+        labelPaint.alpha = base
+        canvas.drawText(text, left + capPad + iconBox + iconGap, iy + labelPaint.textSize * 0.35f, labelPaint)
     }
 
     private fun chevron(canvas: Canvas, cx: Float, y: Float, up: Boolean) {
-        val w = 6f * density
-        val h = 5f * density
+        val w = 4.5f * density
+        val h = 3.5f * density
         chevPath.reset()
         if (up) {
             chevPath.moveTo(cx - w, y + h)
@@ -289,25 +344,26 @@ class PullRefreshLayout @JvmOverloads constructor(
     }
 
     /**
-     * Сдвиг всей конструкции + растяжение ОБЕИХ слоёв от верхнего края.
-     * Крюки: плашки следуют за вытянувшимся низом сцены (translationY),
-     * плюс собственное растяжение плашек. Только translation и scale.
+     * СДВИГ ОТНОСИТЕЛЬНЫЙ: сцена едет вниз под плашки, плашки держит нижний
+     * упор (translationY = 0) и только растягиваются; сцена растягивается мягко.
+     * Только translation и scale, без пересчёта разметки.
      */
     private fun applyChild() {
         val child = getChildAt(0) ?: return
-        child.translationY = childShift
         val t = (childShift / maxShift).coerceIn(0f, 1f)
         val scene = pullScene
         val cards = pullCards
         if (scene != null && cards != null && scene.height > 0) {
+            child.translationY = 0f
             if (scene.pivotY != 0f) scene.pivotY = 0f
-            val s = 1f + sceneStretch * t
-            scene.scaleY = s
+            scene.translationY = childShift
+            scene.scaleY = 1f + sceneStretch * t
             if (cards.pivotY != 0f) cards.pivotY = 0f
+            cards.translationY = 0f
             cards.scaleY = 1f + cardsStretch * t
-            cards.translationY = scene.height * (s - 1f)
         } else {
             // Страховка: слои не найдены — тянем ребёнка целиком, как раньше.
+            child.translationY = childShift
             if (child.pivotY != 0f) child.pivotY = 0f
             child.scaleY = 1f + sceneStretch * t
         }
