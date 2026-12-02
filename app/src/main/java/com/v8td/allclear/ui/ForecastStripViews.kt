@@ -337,7 +337,7 @@ textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toIn
 if (c.prob != null) {
 val probText = "${c.prob}%"
 val textW = textSmall.measureText(probText)
-// Капля вдвое крупнее прежней (r 6dp); отступ 9dp keeps зазор до цифр.
+// Капля вдвое крупнее прежней (r 6dp); отступ 9dp держит зазор до цифр.
 val dropX = x + textW / 2f + 9f * d
 val dropY = 198f * d
 val r = 6f * d
@@ -356,7 +356,8 @@ canvas.drawText("—", x, 202f * d, textSmall)
 }
 /**
 Стрелка-подсказка прокрутки ленты возле заголовка карточки.
-mode 0 = вправо (есть продолжение справа), 1 = двусторонняя (середина),
+Одно семейство знаков: линия с наконечниками.
+mode 0 = вправо (продолжение справа), 1 = двусторонняя (середина),
 2 = влево (дошли до конца). Если лента помещается целиком — вид скрыт.
 Без аллокаций в onDraw.
 */
@@ -388,20 +389,24 @@ setMeasuredDimension(resolveSize(s, widthMeasureSpec), resolveSize(s, heightMeas
 override fun onDraw(canvas: Canvas) {
 val cx = width / 2f
 val cy = height / 2f
-val w = 3.5f * d
-val h = 4f * d
+val half = 5f * d
+val hw = 3f * d
+val hh = 2.6f * d
 path.reset()
+// Хвостик (линия) — всегда.
+path.moveTo(cx - half, cy)
+path.lineTo(cx + half, cy)
+// Наконечник вправо.
 if (mode == 0 || mode == 1) {
-val x = if (mode == 1) cx + 2.5f * d else cx
-path.moveTo(x - w, cy - h)
-path.lineTo(x, cy)
-path.lineTo(x - w, cy + h)
+path.moveTo(cx + half - hw, cy - hh)
+path.lineTo(cx + half, cy)
+path.lineTo(cx + half - hw, cy + hh)
 }
+// Наконечник влево.
 if (mode == 2 || mode == 1) {
-val x = if (mode == 1) cx - 2.5f * d else cx
-path.moveTo(x + w, cy - h)
-path.lineTo(x, cy)
-path.lineTo(x + w, cy + h)
+path.moveTo(cx - half + hw, cy - hh)
+path.lineTo(cx - half, cy)
+path.lineTo(cx - half + hw, cy + hh)
 }
 canvas.drawPath(path, paint)
 }
