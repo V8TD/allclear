@@ -1,5 +1,8 @@
 package com.v8td.allclear.ui
 import android.content.Context
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
@@ -25,6 +28,7 @@ import kotlin.math.max
  Виброотклик на краях прокрутки — системный VIRTUAL_KEY
  (проверено на Poco X6 Pro: лёгкий чёткий тик, как переключатели Q-battery).
  Стрелка-подсказка у заголовка карточки показывает направление продолжения ленты.
+ Мини-строка: значение = цифра крупно + единица мелко (spannable), как в WM8.
 */
 class CityPagerAdapter(
 private val context: Context
@@ -241,6 +245,16 @@ RecyclerView.ViewHolder(binding.root) {
       attachVertical(binding.scrollContent)
   }
 
+  /** Значение мини-строки: цифра крупно + единица мелко (как в WM8). */
+  private fun bigSmall(value: String, unit: String): CharSequence {
+      if (unit.isEmpty()) return value
+      val sb = SpannableStringBuilder(value)
+      val start = sb.length
+      sb.append(' ').append(unit)
+      sb.setSpan(RelativeSizeSpan(0.62f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+      return sb
+  }
+
  fun bind(city: City, data: WeatherData?) {
      val b = binding
      b.textCity.text = city.name
@@ -256,10 +270,11 @@ RecyclerView.ViewHolder(binding.root) {
          b.textCondition.text = context.getString(R.string.no_data)
          b.textFeelsLike.text = ""
          b.textUpdated.text = context.getString(R.string.loading)
-         b.miniWind.text = WeatherFormat.DASH
-         b.miniHumidity.text = WeatherFormat.DASH
-         b.miniPressure.text = WeatherFormat.DASH
-         b.miniFeels.text = WeatherFormat.DASH
+         b.miniWindLabel.text = context.getString(R.string.wind)
+         b.miniWind.text = bigSmall(WeatherFormat.DASH, "")
+         b.miniHumidity.text = bigSmall(WeatherFormat.DASH, "")
+         b.miniPressure.text = bigSmall(WeatherFormat.DASH, "")
+         b.miniFeels.text = bigSmall(WeatherFormat.DASH, "")
          b.sceneView.setWeather(3200, true, 0.0, 0)
          b.hourlyStrip.setData(emptyList())
          b.dailyStrip.setData(emptyList())
@@ -279,10 +294,17 @@ RecyclerView.ViewHolder(binding.root) {
          context,
          if (data.observationTime > 0) data.observationTime else System.currentTimeMillis()
      )
-     b.miniWind.text = WeatherFormat.windCompact(context, data.windSpeed, data.windDirection)
-     b.miniHumidity.text = WeatherFormat.percent(data.humidity)
-     b.miniPressure.text = WeatherFormat.pressure(context, data.pressure)
-     b.miniFeels.text = WeatherFormat.temp(context, data.feelsLike)
+     // Мини-строка WM8: направление ветра — в надпись, скорость — крупно, единица — мелко.
+     b.miniWindLabel.text = context.getString(R.string.wind) + " " +
+         WeatherFormat.windDirection(context, data.windDirection)
+     val windStr = WeatherFormat.wind(context, data.windSpeed)
+     b.miniWind.text = bigSmall(windStr.substringBefore(' '), windStr.substringAfter(' ', ""))
+     val humStr = WeatherFormat.percent(data.humidity)
+     b.miniHumidity.text = bigSmall(humStr.dropLast(1), humStr.takeLast(1))
+     val pressStr = WeatherFormat.pressure(context, data.pressure)
+     b.miniPressure.text = bigSmall(pressStr.substringBefore(' '), pressStr.substringAfter(' ', ""))
+     val feelsStr = WeatherFormat.temp(context, data.feelsLike)
+     b.miniFeels.text = bigSmall(feelsStr.dropLast(1), feelsStr.takeLast(1))
      b.sceneView.setWeather(data.conditionCode, day, data.windSpeed, data.windDirection)
 
      b.hourlyStrip.setData(buildHourlyColumns(data))
