@@ -386,7 +386,7 @@ class CityPagerAdapter(
             else -> context.getString(R.string.wind)
         }
 
-        /** ТАП или УДЕРЖАНИЕ по плашке → выбор показателя; выбор сохраняется. */
+        /** ТОЛЬКО УДЕРЖАНИЕ по плашке → выбор показателя; выбор сохраняется. */
         private fun setupMiniChooser() {
             val options = listOf(
                 "wind", "humidity", "pressure", "uv", "visibility", "feels", "dew", "precip"
@@ -410,7 +410,6 @@ class CityPagerAdapter(
                     }
                     popup.show()
                 }
-                miniTiles[i].setOnClickListener { open(it, false) }
                 miniTiles[i].setOnLongClickListener { open(it, true); true }
             }
         }
