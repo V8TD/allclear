@@ -1,1 +1,9 @@
-
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Строки настраиваемой мини-строки (отдельный файл, чтобы не трогать strings.xml). -->
+<resources>
+    <string name="mini_uv">УФ-индекс</string>
+    <string name="mini_visibility">Видимость</string>
+    <string name="mini_dew">Точка росы</string>
+    <string name="mini_precip">Осадки</string>
+    <string name="mini_choose">Показатель плашки</string>
+</resources>
