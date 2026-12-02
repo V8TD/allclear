@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-xmlns:app="http://schemas.android.com/apk/res-auto"
 android:id="@+id/scrollContent"
 android:layout_width="match_parent"
 android:layout_height="match_parent"
@@ -13,11 +12,12 @@ android:layout_width="match_parent"
 android:layout_height="wrap_content"
 android:orientation="vertical"
 android:paddingBottom="36dp">
-<!-- Шапка: живая сцена только здесь, текст поверх неё. -->
+<!-- Шапка: живая сцена только здесь, текст поверх неё.
+Высота 320dp — как у WM8: текущая погода компактнее, плашки выше. -->
 <FrameLayout
 android:id="@+id/headerBlock"
 android:layout_width="match_parent"
-android:layout_height="400dp">
+android:layout_height="320dp">
 <com.v8td.allclear.ui.WeatherSceneView
 android:id="@+id/sceneView"
 android:layout_width="match_parent"
@@ -69,7 +69,8 @@ android:layout_marginTop="6dp"
 android:textAppearance="@style/TextAppearance.AllClear.Caption" />
 </LinearLayout>
 <!-- Мини-строка из 4 показателей на сцене, как в WM8.
-Надписи и значения — в одну строку, размер подбирается автоматически. -->
+Значение = цифра крупно + единица мелко (задаётся из кода spannable).
+Размеры фиксированные, без авто-подбора — ничего не пляшет. -->
 <LinearLayout
 android:layout_width="match_parent"
 android:layout_height="wrap_content"
@@ -89,15 +90,12 @@ android:orientation="vertical"
 android:paddingStart="2dp"
 android:paddingEnd="2dp">
 <TextView
+android:id="@+id/miniWindLabel"
 android:layout_width="wrap_content"
 android:layout_height="wrap_content"
 android:maxLines="1"
 android:text="@string/wind"
-android:textAppearance="@style/TextAppearance.AllClear.TileLabel"
-app:autoSizeMaxTextSize="11sp"
-app:autoSizeMinTextSize="8sp"
-app:autoSizeStepGranularity="1sp"
-app:autoSizeTextType="uniform" />
+android:textAppearance="@style/TextAppearance.AllClear.TileLabel" />
 <TextView
 android:id="@+id/miniWind"
 android:layout_width="wrap_content"
@@ -106,11 +104,7 @@ android:layout_marginTop="2dp"
 android:maxLines="1"
 android:text="@string/no_data"
 android:textColor="@color/white"
-android:textSize="14sp"
-app:autoSizeMaxTextSize="14sp"
-app:autoSizeMinTextSize="9sp"
-app:autoSizeStepGranularity="1sp"
-app:autoSizeTextType="uniform" />
+android:textSize="16sp" />
 </LinearLayout>
 <View
 android:layout_width="1dp"
@@ -129,11 +123,7 @@ android:layout_width="wrap_content"
 android:layout_height="wrap_content"
 android:maxLines="1"
 android:text="@string/humidity"
-android:textAppearance="@style/TextAppearance.AllClear.TileLabel"
-app:autoSizeMaxTextSize="11sp"
-app:autoSizeMinTextSize="8sp"
-app:autoSizeStepGranularity="1sp"
-app:autoSizeTextType="uniform" />
+android:textAppearance="@style/TextAppearance.AllClear.TileLabel" />
 <TextView
 android:id="@+id/miniHumidity"
 android:layout_width="wrap_content"
@@ -142,11 +132,7 @@ android:layout_marginTop="2dp"
 android:maxLines="1"
 android:text="@string/no_data"
 android:textColor="@color/white"
-android:textSize="14sp"
-app:autoSizeMaxTextSize="14sp"
-app:autoSizeMinTextSize="9sp"
-app:autoSizeStepGranularity="1sp"
-app:autoSizeTextType="uniform" />
+android:textSize="16sp" />
 </LinearLayout>
 <View
 android:layout_width="1dp"
@@ -165,11 +151,7 @@ android:layout_width="wrap_content"
 android:layout_height="wrap_content"
 android:maxLines="1"
 android:text="@string/pressure"
-android:textAppearance="@style/TextAppearance.AllClear.TileLabel"
-app:autoSizeMaxTextSize="11sp"
-app:autoSizeMinTextSize="8sp"
-app:autoSizeStepGranularity="1sp"
-app:autoSizeTextType="uniform" />
+android:textAppearance="@style/TextAppearance.AllClear.TileLabel" />
 <TextView
 android:id="@+id/miniPressure"
 android:layout_width="wrap_content"
@@ -178,11 +160,7 @@ android:layout_marginTop="2dp"
 android:maxLines="1"
 android:text="@string/no_data"
 android:textColor="@color/white"
-android:textSize="14sp"
-app:autoSizeMaxTextSize="14sp"
-app:autoSizeMinTextSize="9sp"
-app:autoSizeStepGranularity="1sp"
-app:autoSizeTextType="uniform" />
+android:textSize="16sp" />
 </LinearLayout>
 <View
 android:layout_width="1dp"
@@ -201,11 +179,7 @@ android:layout_width="wrap_content"
 android:layout_height="wrap_content"
 android:maxLines="1"
 android:text="@string/feels_like"
-android:textAppearance="@style/TextAppearance.AllClear.TileLabel"
-app:autoSizeMaxTextSize="11sp"
-app:autoSizeMinTextSize="8sp"
-app:autoSizeStepGranularity="1sp"
-app:autoSizeTextType="uniform" />
+android:textAppearance="@style/TextAppearance.AllClear.TileLabel" />
 <TextView
 android:id="@+id/miniFeels"
 android:layout_width="wrap_content"
@@ -214,11 +188,7 @@ android:layout_marginTop="2dp"
 android:maxLines="1"
 android:text="@string/no_data"
 android:textColor="@color/white"
-android:textSize="14sp"
-app:autoSizeMaxTextSize="14sp"
-app:autoSizeMinTextSize="9sp"
-app:autoSizeStepGranularity="1sp"
-app:autoSizeTextType="uniform" />
+android:textSize="16sp" />
 </LinearLayout>
 </LinearLayout>
 </FrameLayout>
