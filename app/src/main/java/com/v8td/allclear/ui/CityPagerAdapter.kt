@@ -28,23 +28,27 @@ import com.v8td.allclear.databinding.PageCityBinding
 import com.v8td.allclear.util.WeatherFormat
 import java.util.Calendar
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Страницы городов для ViewPager2. ДВА СЛОЯ + КРЮКИ.
  * Сцена закреплена фоном; плашки (cardsDeck) висят на ней крюками-упорами.
  * Толчок ВВЕРХ по сцене: сцена сжимается и тянет плашки (крюки держат),
  * сжатие держится пока давим (запрет перехвата старшими), отпустил — пружина.
+ * Зона толчка sceneTouchZone ограничена ВЕРХОМ мини-строки — мини-плашки
+ * свободно принимают тапы и удержания.
  * Прокрутка ВВЕРХ по плашкам: плашки скользят поверх сцены сами.
  * Тяга ВНИЗ из покоя: PullRefreshLayout; по плашкам — вся конструкция,
  * по сцене — сцена относительно плашек.
- * МИНИ-СТРОКА: четыре МАТОВЫЕ СКРУГЛЁННЫЕ плашки, НАСТРАИВАЕМЫЕ:
- * долгий тап по плашке → меню выбора показателя (ветер/влажность/давление/
- * УФ/видимость/ощущается/роса/осадки), выбор сохраняется в настройках.
- * По умолчанию: ветер / влажность / давление / УФ-индекс.
+ * МИНИ-СТРОКА: четыре МАТОВЫЕ СКРУГЛЁННЫЕ плашки с откликом на нажатие;
+ * ТАП или УДЕРЖАНИЕ = меню выбора показателя (ветер/влажность/давление/
+ * УФ/видимость/ощущается/роса/осадки), выбор сохраняется.
+ * УФ показывается компактным числом (уровень словом — в плитках подробностей),
+ * кегли 10/15sp — всё помещается в плашку без обрезки.
  * Резина на упорах — штатная Android 12+; вибро-тики VIRTUAL_KEY;
  * стрелки-подсказки видны с первого запуска; дрейф иконок обеих лент.
  * Edge-to-edge: шапка = 320dp + строка состояния; спейсер и зона толчка
- * получают ту же высоту; низ страницы учитывает жестовую полосу.
+ * получают высоту по разметке; низ страницы учитывает жестовую полосу.
  * ЗАДАЧА НА ПОТОМ (этап настроек): регулятор прозрачности плашек.
  */
 class CityPagerAdapter(
@@ -228,11 +232,29 @@ class CityPagerAdapter(
             setupInsets()
             setupScenePush()
             setupMiniChooser()
+            syncPushZone()
+            binding.miniRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                syncPushZone()
+            }
+        }
+
+        /**
+         * Зона толчка сцены заканчивается ТАМ, где начинается мини-строка:
+         * мини-плашки остаются полностью свободными для тапов и удержаний.
+         */
+        private fun syncPushZone() {
+            val top = binding.miniRow.top
+            if (top <= 0) return
+            val zn = binding.sceneTouchZone
+            if (zn.layoutParams.height != top) {
+                zn.layoutParams.height = top
+                zn.layoutParams = zn.layoutParams
+            }
         }
 
         /**
          * Системные отступы: шапка = 320dp + строка состояния; спейсер крюков
-         * и зона толчка получают ту же высоту; текст ниже иконок; низ — жестовая полоса.
+         * получает ту же высоту; текст ниже иконок; низ — жестовая полоса.
          */
         private fun setupInsets() {
             val dens = binding.root.resources.displayMetrics.density
@@ -251,16 +273,12 @@ class CityPagerAdapter(
                     sp.layoutParams.height = target
                     sp.layoutParams = sp.layoutParams
                 }
-                val zn = binding.sceneTouchZone
-                if (zn.layoutParams.height != target) {
-                    zn.layoutParams.height = target
-                    zn.layoutParams = zn.layoutParams
-                }
                 val ht = binding.headerText
                 ht.setPaddingRelative(
                     ht.paddingStart, bars.top + baseTextTop, ht.paddingEnd, ht.paddingBottom
                 )
                 v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom)
+                binding.root.post { syncPushZone() }
                 insets
             }
             binding.root.post { ViewCompat.requestApplyInsets(binding.root) }
@@ -366,14 +384,15 @@ class CityPagerAdapter(
             else -> context.getString(R.string.wind)
         }
 
-        /** Долгий тап по плашке → выбор показателя; выбор сохраняется. */
+        /** ТАП или УДЕРЖАНИЕ по плашке → выбор показателя; выбор сохраняется. */
         private fun setupMiniChooser() {
             val options = listOf(
                 "wind", "humidity", "pressure", "uv", "visibility", "feels", "dew", "precip"
             )
             for (i in miniTiles.indices) {
-                miniTiles[i].setOnLongClickListener { anchor ->
-                    anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                val open = { anchor: View, long: Boolean ->
+                    if (long) anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    else anchor.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     val keys = miniKeys()
                     val popup = PopupMenu(context, anchor)
                     for ((n, key) in options.withIndex()) {
@@ -388,8 +407,9 @@ class CityPagerAdapter(
                         true
                     }
                     popup.show()
-                    true
                 }
+                miniTiles[i].setOnClickListener { open(it, false) }
+                miniTiles[i].setOnLongClickListener { open(it, true); true }
             }
         }
 
@@ -428,16 +448,19 @@ class CityPagerAdapter(
                         value.text = bigSmall(s.dropLast(1), s.takeLast(1))
                     }
                     "uv" -> {
+                        // Компактное число: уровень словом живёт в плитках подробностей.
                         label.text = miniLabel(key)
-                        value.text = WeatherFormat.uv(context, data.uvIndex)
+                        value.text = data.uvIndex?.roundToInt()?.toString() ?: WeatherFormat.DASH
                     }
                     "visibility" -> {
                         label.text = miniLabel(key)
-                        value.text = WeatherFormat.visibility(context, data.visibility)
+                        val s = WeatherFormat.visibility(context, data.visibility)
+                        value.text = bigSmall(s.substringBefore(' '), s.substringAfter(' ', ""))
                     }
                     "dew" -> {
                         label.text = miniLabel(key)
-                        value.text = WeatherFormat.dewPoint(context, data.dewPoint)
+                        val s = WeatherFormat.dewPoint(context, data.dewPoint)
+                        value.text = bigSmall(s.substringBefore(' '), s.substringAfter(' ', ""))
                     }
                     "precip" -> {
                         label.text = miniLabel(key)
