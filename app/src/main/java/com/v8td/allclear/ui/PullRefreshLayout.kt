@@ -30,6 +30,8 @@ import kotlin.math.sin
 Внутри должен лежать ровно один ребёнок — ViewPager2.
 Защита от зависания полосы: касание во время «готово» уводит полосу
 плавно, а не оставляет её; таймер скрытия восстанавливается при возврате окна.
+topInset — высота строки состояния: подложка полосы идёт от самого верха,
+а шевроны и надпись рисуются НИЖЕ системных иконок.
 */
 class PullRefreshLayout @JvmOverloads constructor(
 context: Context,
@@ -38,9 +40,11 @@ defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 var onRefresh: () -> Unit = {}
 var canScrollUp: () -> Boolean = { false }
+var topInset: Int = 0
 private val density = resources.displayMetrics.density
 private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-private val barH = 56f * density
+private val barHBase = 56f * density
+private val barH: Float get() = barHBase + topInset
 private val threshold = 72f * density
 private val maxShift = 120f * density
 private val stateIdle = 0
@@ -188,43 +192,47 @@ val progress = min(1f, shift / barH)
 val base = (255 * progress).toInt()
 val cx = width / 2f
 val t = SystemClock.uptimeMillis() / 1000f
- barBgPaint.alpha = (204 * progress).toInt()
-  barRect.set(0f, 0f, width.toFloat(), shift)
-  canvas.drawRect(barRect, barBgPaint)
-  when (state) {
-      stateDone -> {
-          chevPaint.alpha = base
-          chevron(canvas, cx, shift * 0.30f, up = true)
-          labelPaint.alpha = base
-          canvas.drawText(
-              context.getString(R.string.updated_just_now), cx, shift * 0.82f, labelPaint
-          )
-      }
-      stateRefresh -> {
-          for (k in 0..2) {
-              val phase = (t * 1.1f + k * 0.33f) % 1f
-              val y = shift * 0.18f + phase * 18f * density
-              chevPaint.alpha = (base * sin(phase * Math.PI.toFloat())).toInt()
-              chevron(canvas, cx, y, up = false)
-          }
-          labelPaint.alpha = base
-          canvas.drawText(
-              context.getString(R.string.refresh_running), cx, shift * 0.86f, labelPaint
-          )
-      }
-      else -> {
-          for (k in 0..2) {
-              val appear = ((progress - k * 0.15f) / 0.3f).coerceIn(0f, 1f)
-              chevPaint.alpha = (255 * appear).toInt()
-              chevron(canvas, cx, shift * 0.22f + k * 7f * density, up = false)
-          }
-          if (shift > 24f * density) {
-              labelPaint.alpha = base
-              val text = if (thresholdCrossed) R.string.refresh_release else R.string.refresh_pull
-              canvas.drawText(context.getString(text), cx, shift * 0.86f, labelPaint)
-          }
-      }
-  }
+barBgPaint.alpha = (204 * progress).toInt()
+barRect.set(0f, 0f, width.toFloat(), shift)
+canvas.drawRect(barRect, barBgPaint)
+// Содержимое полосы — ниже строки состояния.
+val inner = shift - topInset
+if (inner <= 4f * density) return
+val y0 = topInset.toFloat()
+when (state) {
+stateDone -> {
+chevPaint.alpha = base
+chevron(canvas, cx, y0 + inner * 0.30f, up = true)
+labelPaint.alpha = base
+canvas.drawText(
+context.getString(R.string.updated_just_now), cx, y0 + inner * 0.82f, labelPaint
+)
+}
+stateRefresh -> {
+for (k in 0..2) {
+val phase = (t * 1.1f + k * 0.33f) % 1f
+val y = y0 + inner * 0.18f + phase * 18f * density
+chevPaint.alpha = (base * sin(phase * Math.PI.toFloat())).toInt()
+chevron(canvas, cx, y, up = false)
+}
+labelPaint.alpha = base
+canvas.drawText(
+context.getString(R.string.refresh_running), cx, y0 + inner * 0.86f, labelPaint
+)
+}
+else -> {
+for (k in 0..2) {
+val appear = ((progress - k * 0.15f) / 0.3f).coerceIn(0f, 1f)
+chevPaint.alpha = (255 * appear).toInt()
+chevron(canvas, cx, y0 + inner * 0.22f + k * 7f * density, up = false)
+}
+if (shift > 24f * density + topInset) {
+labelPaint.alpha = base
+val text = if (thresholdCrossed) R.string.refresh_release else R.string.refresh_pull
+canvas.drawText(context.getString(text), cx, y0 + inner * 0.86f, labelPaint)
+}
+}
+}
 }
 private fun chevron(canvas: Canvas, cx: Float, y: Float, up: Boolean) {
 val w = 6f * density
