@@ -21,14 +21,15 @@ import kotlin.random.Random
 /**
  * Живая сцена погоды в стиле MIUI 8: небо, холмы, флюгер и ветровой мешок,
  * осадки частицами. Всё рисуется примитивами Canvas — без картинок и библиотек.
- *
- * Сцена занимает только шапку экрана (~400dp) и скроллится вместе с контентом.
+ * Сцена занимает только шапку экрана и закреплена фоном (два слоя).
  * Низ сцены плавно растворяется в тёмном фоне страницы (#1A222C).
- *
  * Энергоэффективность:
- * - все объекты созданы заранее, в onDraw нет выделения памяти;
- * - перерисовка ~30 раз/с через postDelayed;
- * - setRunning(false) полностью останавливает анимацию.
+ * все объекты созданы заранее, в onDraw нет выделения памяти;
+ * перерисовка ~30 раз/с через postDelayed;
+ * setRunning(false) полностью останавливает анимацию.
+ * ДЛЯ ПОЛОСЫ ОБНОВЛЕНИЯ: skyTopColor() отдаёт текущий цвет неба (верх градиента),
+ * drawExtensionStars() рисует несколько ТЕХ ЖЕ звёзд в выезжающем продолжении
+ * ночью — без второй сцены и без новых зависимостей.
  */
 class WeatherSceneView @JvmOverloads constructor(
     context: Context,
@@ -51,7 +52,6 @@ class WeatherSceneView @JvmOverloads constructor(
     private var isDay = true
     private var windMs = 0.0
     private var windDirDeg = 0
-
     private var running = false
     private var lastFrameTime = 0L
     private var animTime = 0f
@@ -165,6 +165,27 @@ class WeatherSceneView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Текущий цвет неба (ВЕРХ градиента) — для бесшовного продолжения
+     * в обнажающейся полосе обновления. Живой: ночь/день/гроза/облака.
+     */
+    fun skyTopColor(): Int = skyTop
+
+    /**
+     * Несколько ТЕХ ЖЕ звёзд в выезжающем продолжении неба (ночь, ясно/
+     * малооблачно), чтобы над звёздным небом не было «лысой» полосы.
+     * Днём и в пасмурную ночь не рисует ничего. Без аллокаций.
+     */
+    fun drawExtensionStars(canvas: Canvas, w: Float, h: Float) {
+        if (isDay) return
+        if (!(isClear() || conditionCode == 29 || conditionCode == 30)) return
+        if (w <= 0f || h <= 0f) return
+        for (i in 0 until STAR_COUNT step 3) {
+            val fy = starY[i] / 0.45f
+            canvas.drawCircle(starX[i] * w, h * (0.12f + 0.76f * fy), starSize[i], starPaint)
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (running) {
@@ -212,7 +233,6 @@ class WeatherSceneView @JvmOverloads constructor(
         hillFarPath.lineTo(w.toFloat(), h.toFloat())
         hillFarPath.lineTo(0f, h.toFloat())
         hillFarPath.close()
-
         // Ближний холм: гребень ~82%
         hillNearPath.reset()
         hillNearPath.moveTo(0f, h * 0.82f)
@@ -245,7 +265,6 @@ class WeatherSceneView @JvmOverloads constructor(
     }
 
     // --- Группы погоды ---
-
     private fun isThunder(): Boolean = conditionCode in THUNDER_CODES
     private fun isRain(): Boolean = conditionCode in 5..12 || conditionCode == 17 || conditionCode == 18 || conditionCode == 40
     private fun isSnow(): Boolean = conditionCode in 13..16 || conditionCode in 41..43 || conditionCode == 46
@@ -255,7 +274,6 @@ class WeatherSceneView @JvmOverloads constructor(
     private fun applyPalette() {
         val night = !isDay
         fun c(id: Int) = ContextCompat.getColor(context, id)
-
         when {
             night && isClear() -> {
                 skyTop = c(R.color.scene_clear_night_top); skyBottom = c(R.color.scene_clear_night_bottom)
@@ -291,22 +309,18 @@ class WeatherSceneView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0 || h <= 0) return
-
         val now = SystemClock.uptimeMillis()
         val dt = min((now - lastFrameTime) / 1000f, 0.05f)
         lastFrameTime = now
         if (running) animTime += dt
-
         // Небо
         canvas.drawRect(0f, 0f, w, h, skyPaint)
-
         // Звёзды
         if (!isDay && (isClear() || conditionCode == 29 || conditionCode == 30)) {
             for (i in 0 until STAR_COUNT) {
                 canvas.drawCircle(starX[i] * w, starY[i] * h, starSize[i], starPaint)
             }
         }
-
         // Солнце или луна
         if (isClear() || conditionCode == 29 || conditionCode == 30 || conditionCode == 27 || conditionCode == 28) {
             if (isDay) {
@@ -315,13 +329,11 @@ class WeatherSceneView @JvmOverloads constructor(
                 canvas.drawCircle(w * 0.80f, h * 0.14f, h * 0.04f, moonPaint)
             }
         }
-
         // Холмы, носок на дальнем, флюгер на ближнем (оба справа от текста)
         canvas.drawPath(hillFarPath, hillFarPaint)
         drawWindsock(canvas, w, h)
         canvas.drawPath(hillNearPath, hillNearPaint)
         drawVane(canvas, w, h)
-
         // Туман
         if (isFog()) {
             val drift = sin(animTime * 0.15f) * w * 0.04f
@@ -329,13 +341,11 @@ class WeatherSceneView @JvmOverloads constructor(
             canvas.drawOval(w * 0.3f - drift, h * 0.60f, w * 1.2f - drift, h * 0.75f, fogPaint)
             canvas.drawOval(-w * 0.1f + drift * 0.5f, h * 0.75f, w * 0.9f + drift * 0.5f, h * 0.92f, fogPaint)
         }
-
         // Осадки
         if (particlesReady) {
             if (isRain() || isThunder()) drawRain(canvas, w, h, dt)
             if (isSnow()) drawSnow(canvas, w, h, dt)
         }
-
         // Гроза
         if (isThunder() && running) {
             lightningTimer += dt
@@ -349,10 +359,8 @@ class WeatherSceneView @JvmOverloads constructor(
                 lightningFlash -= dt * 3f
             }
         }
-
         // Растворение низа в фоне страницы
         canvas.drawRect(0f, h * 0.78f, w, h, fadePaint)
-
         // Следующий кадр
         if (running && isAttachedToWindow) {
             removeCallbacks(frameRunnable)
@@ -405,23 +413,18 @@ class WeatherSceneView @JvmOverloads constructor(
         val baseY = h * 0.64f
         val poleH = h * 0.15f
         val topY = baseY - poleH
-
         canvas.drawLine(baseX, baseY, baseX, topY, polePaint)
-
         val strength = (windMs.toFloat().coerceIn(0f, 15f) / 15f)
         val sway = sin(animTime * 2.2f) * (3f + strength * 4f)
         val angleDeg = 90f - strength * 85f + sway * (1f - strength * 0.6f)
         val toLeft = windDirDeg in 90..270
         val dirSign = if (toLeft) -1f else 1f
         val angleRad = Math.toRadians(angleDeg.toDouble())
-
         val sockLen = h * 0.10f
         val segCount = 5
         val startRadius = h * 0.016f
-
         val dx = (cos(angleRad).toFloat()) * dirSign
         val dy = sin(angleRad).toFloat()
-
         for (s in 0 until segCount) {
             val t0 = s.toFloat() / segCount
             val t1 = (s + 1).toFloat() / segCount
@@ -452,18 +455,14 @@ class WeatherSceneView @JvmOverloads constructor(
         val baseY = h * 0.80f
         val poleH = h * 0.12f
         val topY = baseY - poleH
-
         canvas.drawLine(baseX, baseY, baseX, topY, polePaint)
-
         val horizontal = sin(Math.toRadians(windDirDeg.toDouble())).toFloat()
         val len = h * 0.045f
         val tailLen = len * 0.6f
-
         canvas.save()
         canvas.translate(baseX, topY)
         val jitter = if (windMs > 8) sin(animTime * 9f) * 2f else 0f
         canvas.rotate(jitter)
-
         arrowPath.reset()
         arrowPath.moveTo(horizontal * len, -len * 0.18f)
         arrowPath.lineTo(horizontal * len * 0.55f, -len * 0.30f)
