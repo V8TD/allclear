@@ -15,20 +15,23 @@ import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.v8td.allclear.R
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 
 /**
- * Потягиватель обновления в стиле WM8 / Telegram. ДВА СЛОЯ, СДВИГ ОТНОСИТЕЛЬНЫЙ.
- * Тяга ВНИЗ из покоя: СЦЕНА едет вниз ОТНОСИТЕЛЬНО плашек (плашки держит
- * нижний упор — они остаются на месте), сцена уезжает ПОД колоду плашек,
- * сверху обнажается полоса. Растягиваются оба слоя от верхнего края:
- * плашки ~3.5% (заметно), сцена ~2% (мягко). За порогом — обновление.
+ * Потягиватель обновления в стиле WM8 / Telegram. ДВА СЛОЯ, ДВА РЕЖИМА ТЯГИ.
+ * Режим зависит от ТОЧКИ НАЧАЛА жеста:
+ *  - начали ПО ПЛАШКАМ (ниже сцены): едет и тянется ВСЯ конструкция
+ *    (translationY ребёнка + растяжение обоих слоёв);
+ *  - начали ПО СЦЕНЕ: сцена едет ВНИЗ ОТНОСИТЕЛЬНО плашек (плашки держит
+ *    нижний упор, они остаются на месте), сцена уезжает ПОД колоду,
+ *    сверху обнажается полоса; растягиваются оба слоя.
+ * За порогом — обновление в обоих режимах.
  * Индикация — МАТОВАЯ ОВАЛЬНАЯ КАПСУЛА, парящая в полосе («стекло»):
  * внутри слева знак (каскад шевронов при тяге / кометное кольцо при
  * обновлении / кольцо с галочкой по завершении), справа надпись.
@@ -72,8 +75,9 @@ class PullRefreshLayout @JvmOverloads constructor(
     private var downY = 0f
     private var pulling = false
     private var thresholdCrossed = false
+    private var pullWhole = true   // true = тянем всю конструкцию (начали по плашкам)
     private var shift = 0f        // высота полосы
-    private var childShift = 0f   // сдвиг сцены (отдельная анимация)
+    private var childShift = 0f   // сдвиг (отдельная анимация)
     private var windowVisible = true
     private var closePosted = false
     private var animator: ValueAnimator? = null
@@ -162,13 +166,20 @@ class PullRefreshLayout @JvmOverloads constructor(
         return maxShift * (1f - 1f / (1f + t / maxShift))
     }
 
-    /** Слои текущей страницы: сцена и колода плашек. */
+    /**
+     * Слои текущей страницы + РЕЖИМ тяги по точке начала жеста:
+     * начали выше низа сцены (по сцене) → относительный сдвиг сцены;
+     * начали ниже (по плашкам) → вся конструкция.
+     */
     private fun resolveTargets() {
         val vp = getChildAt(0) as? ViewPager2 ?: return
         val rv = vp.getChildAt(0) as? RecyclerView ?: return
         val page = rv.layoutManager?.findViewByPosition(vp.currentItem) ?: return
         pullScene = page.findViewById(R.id.headerBlock)
         pullCards = page.findViewById(R.id.cardsDeck)
+        val sv = page.findViewById<ScrollView>(R.id.scrollContent)
+        val scene = pullScene
+        pullWhole = !(scene != null && sv != null && downY < scene.height - sv.scrollY)
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
@@ -344,8 +355,8 @@ class PullRefreshLayout @JvmOverloads constructor(
     }
 
     /**
-     * СДВИГ ОТНОСИТЕЛЬНЫЙ: сцена едет вниз под плашки, плашки держит нижний
-     * упор (translationY = 0) и только растягиваются; сцена растягивается мягко.
+     * ДВА РЕЖИМА: pullWhole — едет вся конструкция (ребёнок) + растяжение
+     * обоих слоёв; иначе — сцена едет относительно плашек (плашки на месте).
      * Только translation и scale, без пересчёта разметки.
      */
     private fun applyChild() {
@@ -354,9 +365,14 @@ class PullRefreshLayout @JvmOverloads constructor(
         val scene = pullScene
         val cards = pullCards
         if (scene != null && cards != null && scene.height > 0) {
-            child.translationY = 0f
+            if (pullWhole) {
+                child.translationY = childShift
+                scene.translationY = 0f
+            } else {
+                child.translationY = 0f
+                scene.translationY = childShift
+            }
             if (scene.pivotY != 0f) scene.pivotY = 0f
-            scene.translationY = childShift
             scene.scaleY = 1f + sceneStretch * t
             if (cards.pivotY != 0f) cards.pivotY = 0f
             cards.translationY = 0f
