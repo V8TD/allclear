@@ -12,8 +12,6 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
 import kotlin.math.max
@@ -55,6 +53,7 @@ data class DailyColumn(
  * старших контейнеров (ViewPager2 листал бы города вместо ленты),
  * но НЕ от собственного HorizontalScrollView. Явный вертикальный жест
  * снимает защиту — страница и потягивание работают как обычно.
+ * Резина на упорах лент — штатная Android 12+ (задаётся в адаптере).
  */
 open class StripView @JvmOverloads constructor(
     context: Context,
@@ -467,64 +466,5 @@ class ScrollHintArrowView @JvmOverloads constructor(
             path.lineTo(cx - half + hw, cy + hh)
         }
         canvas.drawPath(path, paint)
-    }
-}
-
-/**
- * «Сжатие-пружина» на упорах прокрутки: при ударе о край контент быстро
- * сплющивается к прижатому краю и возвращается с лёгким отскоком
- * (OvershootInterpolator). Pivot — на прижатом крае. Только scale,
- * без пересчёта разметки. Пока анимация идёт, новый удар по краю её
- * НЕ перезапускает — чтобы не было дрожи при «долбёжке» края.
- * Амплитуда уменьшена по отчёту Виктора: ленты 1.5%, низ страницы 1%.
- * Все настройки эффекта собраны в константах наверху — крутить здесь.
- * Применение: EdgeSpring.squashHorizontal(лента, -1) — левый упор,
- * EdgeSpring.squashHorizontal(лента, +1) — правый упор,
- * EdgeSpring.squashBottom(страница) — нижний упор.
- */
-object EdgeSpring {
-    private const val SQUASH_H = 0.985f   // сжатие горизонтальных лент (1.5%)
-    private const val SQUASH_V = 0.99f    // сжатие низа страницы (1%)
-    private const val SQUASH_MS = 90L     // длительность сплющивания
-    private const val RETURN_MS = 260L    // длительность возврата с отскоком
-
-    /** Горизонтальный упор: edgeSign -1 = левый край, +1 = правый край. */
-    fun squashHorizontal(view: View, edgeSign: Int) {
-        if (view.scaleX != 1f) return          // пружина уже работает — не дёргаем
-        if (view.width == 0) return
-        val px = if (edgeSign < 0) 0f else view.width.toFloat()
-        if (view.pivotX != px) view.pivotX = px
-        view.animate()
-            .scaleX(SQUASH_H)
-            .setDuration(SQUASH_MS)
-            .setInterpolator(DecelerateInterpolator())
-            .withEndAction {
-                view.animate()
-                    .scaleX(1f)
-                    .setDuration(RETURN_MS)
-                    .setInterpolator(OvershootInterpolator(3f))
-                    .start()
-            }
-            .start()
-    }
-
-    /** Нижний упор вертикальной прокрутки (верх занят потягиванием). */
-    fun squashBottom(view: View) {
-        if (view.scaleY != 1f) return          // пружина уже работает — не дёргаем
-        if (view.height == 0) return
-        val py = view.height.toFloat()
-        if (view.pivotY != py) view.pivotY = py
-        view.animate()
-            .scaleY(SQUASH_V)
-            .setDuration(SQUASH_MS)
-            .setInterpolator(DecelerateInterpolator())
-            .withEndAction {
-                view.animate()
-                    .scaleY(1f)
-                    .setDuration(RETURN_MS)
-                    .setInterpolator(OvershootInterpolator(3f))
-                    .start()
-            }
-            .start()
     }
 }
