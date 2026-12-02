@@ -27,18 +27,19 @@ import java.util.Calendar
 import kotlin.math.max
 
 /**
- * Страницы городов для ViewPager2. ДВА СЛОЯ + КРЮКИ (комплект B).
+ * Страницы городов для ViewPager2. ДВА СЛОЯ + КРЮКИ.
  * Сцена закреплена фоном; плашки (cardsDeck) висят на ней крюками-упорами:
  * в покое верх плашек = низ сцены (прозрачный спейсер cardsSpacer).
  * - Толчок ВВЕРХ по сцене (зона sceneTouchZone): сцена сжимается и ровно на
- *   эту величину тянет плашки за собой — крюки НЕ рвутся, плашки продолжают
- *   висеть; отпустил — оба слоя пружинят обратно. На прокрутку не влияет.
+ *   эту величину тянет плашки за собой — крюки держат. Сжатие ДЕРЖИТСЯ,
+ *   пока давим (сглаживание вместо срыва от дрожания пальца); отпустил —
+ *   оба слоя пружинят обратно. На прокрутку не влияет.
  * - Прокрутка ВВЕРХ по плашкам: плашки сходят с крюков и скользят поверх
  *   сцены сами по себе; сцена не деформируется; зона толчка прячется.
- * - Тяга ВНИЗ из покоя: перехватывает PullRefreshLayout — едет вся
- *   конструкция, растягиваются и плашки, и сцена (см. PullRefreshLayout).
+ * - Тяга ВНИЗ из покоя: перехватывает PullRefreshLayout — СЦЕНА едет вниз
+ *   относительно плашек (плашки держит нижний упор), растягиваются оба слоя.
  * Резина на упорах — ШТАТНАЯ Android 12+ (overScrollMode always), на более
- * старых — never (без свечения). Самописный EdgeSpring удалён.
+ * старых — never (без свечения).
  * Вибро-тики VIRTUAL_KEY на упорах, стрелки-подсказки (видны с первого
  * запуска: пересчёт при смене размеров), живой дрейф иконок обеих лент —
  * только на видимой странице активного приложения.
@@ -46,6 +47,7 @@ import kotlin.math.max
  * Шапка: регион мелко → город крупно → район мелко → температура.
  * Edge-to-edge: шапка = 320dp + строка состояния; спейсер и зона толчка
  * получают ту же высоту; низ страницы учитывает жестовую полосу.
+ * ЗАДАЧА НА ПОТОМ (этап настроек): регулятор прозрачности плашек.
  */
 class CityPagerAdapter(
     private val context: Context
@@ -255,6 +257,8 @@ class CityPagerAdapter(
         /**
          * Толчок ВВЕРХ по сцене из покоя: сцена сжимается (pivot верх) и ровно
          * на величину сжатия тянет плашки (translationY = -push) — крюки держат.
+         * Сжатие ДЕРЖИТСЯ, пока давим: значение сглаживается (низкочастотный
+         * фильтр), дрожание пальца вокруг нуля не «срывает» сцену.
          * Отпустил — оба слоя пружинят обратно. Прокрутку не трогает.
          */
         private fun setupScenePush() {
@@ -264,34 +268,37 @@ class CityPagerAdapter(
             var downY = 0f
             var pushing = false
             var capTicked = false
+            var push = 0f
             zone.setOnTouchListener { _, ev ->
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         downY = ev.y
                         pushing = false
                         capTicked = false
+                        push = 0f
+                        applyPush(0f, scene, cards)
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dy = ev.y - downY
-                        if (dy < 0f) {
-                            pushing = true
+                        if (dy < 0f) pushing = true
+                        val target = if (dy < 0f) {
                             val t = -dy
-                            val push = pushCap * (1f - 1f / (1f + t / pushCap))
-                            applyPush(push, scene, cards)
-                            if (push >= pushCap * 0.98f && !capTicked) {
-                                capTicked = true
-                                triggerEdgeHaptic()
-                            }
-                        } else if (pushing) {
-                            applyPush(0f, scene, cards)
-                            pushing = false
+                            pushCap * (1f - 1f / (1f + t / pushCap))
+                        } else 0f
+                        // Сглаживание: держим сжатие, пока давим; без срывов.
+                        push += (target - push) * 0.35f
+                        applyPush(push, scene, cards)
+                        if (push >= pushCap * 0.98f && !capTicked) {
+                            capTicked = true
+                            triggerEdgeHaptic()
                         }
                         true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         if (pushing) {
                             pushing = false
+                            push = 0f
                             scene.animate().scaleY(1f)
                                 .setDuration(300L)
                                 .setInterpolator(OvershootInterpolator(1.2f))
