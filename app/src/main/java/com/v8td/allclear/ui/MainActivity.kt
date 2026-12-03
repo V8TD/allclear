@@ -1,6 +1,7 @@
 package com.v8td.allclear.ui
 import android.Manifest
 import android.graphics.Color
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -54,7 +55,21 @@ locateAndLoad()
 showHint(getString(R.string.location_permission_needed))
 }
 }
-override fun onCreate(savedInstanceState: Bundle?) {
+    /**
+     * Фикс масштаба системного шрифта: дизайн экрана нарисован под fontScale 1.0.
+     * При системных 150–200% надписи раздувались и наезжали друг на друга
+     * (Poco X3 NFC). Ограничиваем fontScale приложения сверху единицей:
+     * размеры надписей больше не зависят от системной настройки,
+     * а уменьшенный системный шрифт по-прежнему уважается.
+     */
+    override fun attachBaseContext(newBase: Context) {
+        val config = Configuration(newBase.resources.configuration)
+        config.fontScale = config.fontScale.coerceAtMost(1.0f)
+        applyOverrideConfiguration(config)
+        super.attachBaseContext(newBase)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
 super.onCreate(savedInstanceState)
 binding = ActivityMainBinding.inflate(layoutInflater)
 setContentView(binding.root)
