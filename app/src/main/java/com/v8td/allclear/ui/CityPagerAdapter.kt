@@ -33,22 +33,24 @@ import kotlin.math.roundToInt
 /**
  * Страницы городов для ViewPager2. ДВА СЛОЯ + КРЮКИ.
  * Сцена закреплена фоном; плашки (cardsDeck) висят на ней крюками-упорами.
+ * УМНАЯ ШАПКА: высота шапки = max(320dp + строка состояния,
+ * фактическая высота текста + мини-строка + зазоры). При любом системном
+ * размере шрифта (вплоть до 200%) шапка растёт, и мини-плашки НИКОГДА
+ * не наезжают на «Обновлено…»; спейсер крюков и зона пропуска касаний
+ * получают ту же высоту. Системный размер шрифта уважается.
  * Толчок ВВЕРХ по сцене: сцена сжимается и тянет плашки (крюки держат),
  * сжатие держится пока давим (запрет перехвата старшими), отпустил — пружина.
  * Зона толчка sceneTouchZone ограничена ВЕРХОМ мини-строки.
  * DeckScrollView в покое ПРОПУСКАЕТ касания верхней прозрачной зоны вниз,
- * к мини-плашкам: тап/удержание = выбор показателя, плашка светлеет под пальцем.
+ * к мини-плашкам: ТОЛЬКО УДЕРЖАНИЕ = выбор показателя (короткий тап отключён).
  * Прокрутка ВВЕРХ по плашкам: плашки скользят поверх сцены сами.
  * Тяга ВНИЗ из покоя: PullRefreshLayout; по плашкам — вся конструкция,
  * по сцене — сцена относительно плашек.
- * МИНИ-СТРОКА: четыре МАТОВЫЕ СКРУГЛЁННЫЕ плашки; ТАП или УДЕРЖАНИЕ = меню
- * выбора показателя (ветер/влажность/давление/УФ/видимость/ощущается/роса/осадки),
- * выбор сохраняется. УФ компактным числом; кегли 10/15sp — всё помещается.
+ * МИНИ-СТРОКА: четыре МАТОВЫЕ СКРУГЛЁННЫЕ плашки; УФ компактным числом.
  * Резина на упорах — штатная Android 12+; вибро-тики VIRTUAL_KEY;
  * стрелки-подсказки видны с первого запуска; дрейф иконок обеих лент.
- * Edge-to-edge: шапка = 320dp + строка состояния; спейсер и зона пропуска
- * получают ту же высоту; низ страницы учитывает жестовую полосу.
- * ЗАДАЧА НА ПОТОМ (этап настроек): регулятор прозрачности плашек.
+ * ЗАДАЧА НА ПОТОМ (этап настроек): регулятор прозрачности плашек и тумблер
+ * «фиксированный размер шрифта / автоподстройка» (автоподстройка уже есть).
  */
 class CityPagerAdapter(
     private val context: Context
@@ -215,6 +217,7 @@ class CityPagerAdapter(
         private val pushSlop = ViewConfiguration.get(binding.root.context).scaledTouchSlop
         private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
         private var lastData: WeatherData? = null
+        private var statusInset = 0
 
         private val miniTiles = arrayOf(
             binding.miniTile0, binding.miniTile1, binding.miniTile2, binding.miniTile3
@@ -232,9 +235,41 @@ class CityPagerAdapter(
             setupScenePush()
             setupMiniChooser()
             syncPushZone()
+            // УМНАЯ ШАПКА: любая смена высоты текста или мини-строки
+            // (системный шрифт, длинное имя, район) пересчитывает высоту шапки.
+            binding.headerText.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                syncHeaderHeight()
+            }
             binding.miniRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                syncHeaderHeight()
                 syncPushZone()
             }
+        }
+
+        /**
+         * УМНАЯ ШАПКА: высота = max(база 320dp + строка состояния,
+         * текст + мини-строка + зазор + нижний отступ мини-строки).
+         * Спейсер крюков и зона пропуска касаний получают ту же высоту,
+         * поэтому мини-плашки никогда не наезжают на текст шапки.
+         */
+        private fun syncHeaderHeight() {
+            val dens = binding.root.resources.displayMetrics.density
+            val base = (320f * dens).toInt() + statusInset
+            val gap = (10f * dens).toInt()
+            val miniBottom = (8f * dens).toInt()
+            val needed = binding.headerText.height + binding.miniRow.height + gap + miniBottom
+            val target = max(base, needed)
+            val hb = binding.headerBlock
+            if (hb.layoutParams.height != target) {
+                hb.layoutParams.height = target
+                hb.layoutParams = hb.layoutParams
+            }
+            val sp = binding.cardsSpacer
+            if (sp.layoutParams.height != target) {
+                sp.layoutParams.height = target
+                sp.layoutParams = sp.layoutParams
+            }
+            binding.scrollContent.passThroughBottom = target
         }
 
         /**
@@ -253,33 +288,22 @@ class CityPagerAdapter(
         }
 
         /**
-         * Системные отступы: шапка = 320dp + строка состояния; спейсер крюков
-         * и зона пропуска касаний получают ту же высоту; текст ниже иконок;
-         * низ — жестовая полоса.
+         * Системные отступы: строка состояния добавляется к базе шапки;
+         * текст ниже иконок; низ — жестовая полоса. Фактическую высоту
+         * шапки доводит syncHeaderHeight (умная подстройка под шрифт).
          */
         private fun setupInsets() {
             val dens = binding.root.resources.displayMetrics.density
-            val baseHeader = (320f * dens).toInt()
             val baseTextTop = (6f * dens).toInt()
             ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                val target = baseHeader + bars.top
-                val hb = binding.headerBlock
-                if (hb.layoutParams.height != target) {
-                    hb.layoutParams.height = target
-                    hb.layoutParams = hb.layoutParams
-                }
-                val sp = binding.cardsSpacer
-                if (sp.layoutParams.height != target) {
-                    sp.layoutParams.height = target
-                    sp.layoutParams = sp.layoutParams
-                }
-                binding.scrollContent.passThroughBottom = target
+                statusInset = bars.top
                 val ht = binding.headerText
                 ht.setPaddingRelative(
                     ht.paddingStart, bars.top + baseTextTop, ht.paddingEnd, ht.paddingBottom
                 )
                 v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom)
+                syncHeaderHeight()
                 binding.root.post { syncPushZone() }
                 insets
             }
@@ -392,9 +416,8 @@ class CityPagerAdapter(
                 "wind", "humidity", "pressure", "uv", "visibility", "feels", "dew", "precip"
             )
             for (i in miniTiles.indices) {
-                val open = { anchor: View, long: Boolean ->
-                    if (long) anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    else anchor.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                miniTiles[i].setOnLongClickListener { anchor ->
+                    anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     val keys = miniKeys()
                     val popup = PopupMenu(context, anchor)
                     for ((n, key) in options.withIndex()) {
@@ -409,8 +432,8 @@ class CityPagerAdapter(
                         true
                     }
                     popup.show()
+                    true
                 }
-                miniTiles[i].setOnLongClickListener { open(it, true); true }
             }
         }
 
@@ -603,6 +626,7 @@ class CityPagerAdapter(
                 tilesAdapter.submit(null)
                 bindAstronomy(null)
                 b.textAsOf.text = diagnosticText ?: ""
+                b.root.post { syncHeaderHeight() }
                 return
             }
             val day = isDayNow(data)
@@ -636,6 +660,7 @@ class CityPagerAdapter(
                 R.string.as_of,
                 WeatherFormat.shortDate(asOfTime) + ", " + WeatherFormat.time(asOfTime)
             )
+            b.root.post { syncHeaderHeight() }
         }
 
         private fun bindAstronomy(data: WeatherData?) {
