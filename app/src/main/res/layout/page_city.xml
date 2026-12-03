@@ -6,14 +6,16 @@
              прозрачный спейсер cardsSpacer высотой с шапку = «крюки».
      Слой 3 (служебный): sceneTouchZone — зона толчка сцены, высота = верх мини-строки.
      Мини-строка: ЧЕТЫРЕ МАТОВЫЕ СКРУГЛЁННЫЕ плашки с откликом на нажатие;
-     тап или удержание = выбор показателя; кегли 10/15sp — всё помещается. -->
+     УДЕРЖАНИЕ = выбор показателя (короткий тап отключён); кегли 10/15sp.
+     УМНАЯ ШАПКА: высота шапки растёт под фактический текст+мини-строку
+     при любом системном размере шрифта (адаптер), наездов нет. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pageRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#FF1A222C">
 
-    <!-- Слой 1: сцена. Высота = 320dp + строка состояния (из кода). -->
+    <!-- Слой 1: сцена. Высота = max(320dp + строка состояния, текст+мини-строка). -->
     <FrameLayout
         android:id="@+id/headerBlock"
         android:layout_width="match_parent"
@@ -85,7 +87,7 @@
                 android:textAppearance="@style/TextAppearance.AllClear.Caption" />
         </LinearLayout>
 
-        <!-- Мини-строка: 4 матовые скруглённые плашки. Тап/удержание = выбор показателя. -->
+        <!-- Мини-строка: 4 матовые скруглённые плашки. Удержание = выбор показателя. -->
         <LinearLayout
             android:id="@+id/miniRow"
             android:layout_width="match_parent"
