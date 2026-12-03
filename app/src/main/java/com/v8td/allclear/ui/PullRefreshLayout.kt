@@ -3,12 +3,9 @@ package com.v8td.allclear.ui
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Shader
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
@@ -32,14 +29,16 @@ import kotlin.math.min
  *  - начали ПО ПЛАШКАМ (ниже сцены): едет и тянется ВСЯ конструкция;
  *  - начали ПО СЦЕНЕ: сцена едет ВНИЗ ОТНОСИТЕЛЬНО плашек (плашки держит
  *    нижний упор), сцена уезжает ПОД колоду, сверху обнажается полоса.
- * ОБНАЖЁННАЯ ПОЛОСА — ПРОДОЛЖЕНИЕ НЕБА СЦЕНЫ (без тёмной плиты):
- * градиент вверх в чуть более глубокий тон, ночью — несколько тех же звёзд.
- * КАПСУЛА ВЫЕЗЖАЕТ ИЗ-ЗА ВЕРХНЕЙ КРОМКИ ТЕЛЕФОНА вместе с тягой
- * (позиция привязана к высоте полосы, сверху обрезается краем экрана)
- * и уезжает за кромку при закрытии — никакого «возникновения» и никаких
- * тёмных плит/теней, которые могли бы «выпадать» сверху.
- * Внутри капсулы: каскад шевронов при тяге / кометное кольцо при
- * обновлении / кольцо с галочкой по завершении + надпись.
+ * ПОЛОСА-ПРОДОЛЖЕНИЕ НЕБА рисуется СТРОГО ПОЗАДИ детей (до super.dispatchDraw):
+ * она видна ТОЛЬКО в обнажённом зазоре и НИКОГДА не лежит пластом поверх
+ * сцены/карточек — поэтому никакой «тени» сверху при обновлении и закрытии.
+ * Цвет полосы = точный цвет верха неба сцены (без затемнения, без шва);
+ * ночью в зазоре — несколько тех же звёзд.
+ * КАПСУЛА ФИКСИРОВАННОЙ ШИРИНЫ (по самой длинной из четырёх надписей),
+ * выезжает из-за верхней кромки телефона вместе с тягой и уезжает за кромку
+ * при закрытии — размер не прыгает от сообщения к сообщению.
+ * Внутри капсулы: каскад шевронов при тяге / кометное кольцо при обновлении /
+ * кольцо с галочкой по завершении + надпись.
  * За порогом — обновление в обоих режимах.
  * Отпустил ниже порога — пружина назад; выше — контент плавно возвращается
  * отдельной анимацией, полоса остаётся сверху поверх сцены.
@@ -96,8 +95,7 @@ class PullRefreshLayout @JvmOverloads constructor(
         animateShift(0f, overshoot = false)
     }
 
-    private val skyExtPaint = Paint()         // продолжение неба
-    private var skyExtColor = 0               // кэш цвета неба (шейдер не пересоздаём зря)
+    private val skyExtPaint = Paint()         // продолжение неба: ТОТ ЖЕ цвет, позади детей
     private val chevPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val capFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -110,12 +108,13 @@ class PullRefreshLayout @JvmOverloads constructor(
     private val capRect = RectF()
     private val ringRect = RectF()
 
-    // Геометрия матовой капсулы.
+    // Геометрия матовой капсулы ФИКСИРОВАННОЙ ширины.
     private val capH = 34f * density
     private val capPad = 14f * density
     private val iconBox = 22f * density
     private val iconGap = 8f * density
-    private val capGap = 10f * density   // зазор между капсулой и низом полосы в покое
+    private val capGap = 10f * density
+    private var capTextW = 0f     // максимум из четырёх надписей (считается один раз)
 
     init {
         chevPaint.style = Paint.Style.STROKE
@@ -139,6 +138,17 @@ class PullRefreshLayout @JvmOverloads constructor(
         markPaint.strokeCap = Paint.Cap.ROUND
         markPaint.strokeJoin = Paint.Join.ROUND
         markPaint.color = 0xFFECEFF1.toInt()
+        // Фиксированная ширина капсулы = самая длинная надпись из всех состояний.
+        capTextW = max(
+            max(
+                labelPaint.measureText(context.getString(R.string.refresh_pull)),
+                labelPaint.measureText(context.getString(R.string.refresh_release))
+            ),
+            max(
+                labelPaint.measureText(context.getString(R.string.refresh_running)),
+                labelPaint.measureText(context.getString(R.string.updated_just_now))
+            )
+        )
     }
 
     /** Запуск обновления из кода (кнопка). Идемпотентен. */
@@ -263,46 +273,33 @@ class PullRefreshLayout @JvmOverloads constructor(
         return super.onTouchEvent(ev)
     }
 
+    /**
+     * ПОРЯДОК СЛОЁВ: сначала продолжение неба (ПОЗАДИ детей), затем дети,
+     * затем капсула (поверх). Полоса не может накрыть сцену или карточки.
+     */
     override fun dispatchDraw(canvas: Canvas) {
+        drawSkyExtension(canvas)
         super.dispatchDraw(canvas)
-        drawBar(canvas)
+        drawCapsule(canvas)
         if (state == stateRefresh && windowVisible) postInvalidateOnAnimation()
     }
 
-    /** Чуть более глубокий тон того же неба — для верха продолжения. */
-    private fun deepen(color: Int): Int {
-        val r = (Color.red(color) * 0.8f).toInt().coerceIn(0, 255)
-        val g = (Color.green(color) * 0.8f).toInt().coerceIn(0, 255)
-        val b = (Color.blue(color) * 0.8f).toInt().coerceIn(0, 255)
-        return Color.rgb(r, g, b)
+    /** Продолжение неба в обнажённом зазоре — ПОЗАДИ детей, без затемнения. */
+    private fun drawSkyExtension(canvas: Canvas) {
+        if (shift <= 2f * density && state == stateIdle) return
+        val sceneView = pullSceneView ?: return
+        skyExtPaint.color = sceneView.skyTopColor()
+        skyRect.set(0f, 0f, width.toFloat(), shift)
+        canvas.drawRect(skyRect, skyExtPaint)
+        // Ночью — несколько тех же звёзд в зазоре; днём ничего лишнего.
+        sceneView.drawExtensionStars(canvas, width.toFloat(), shift)
     }
 
-    private fun drawBar(canvas: Canvas) {
+    /** Матовая капсула фиксированной ширины, выезжающая из-за кромки. */
+    private fun drawCapsule(canvas: Canvas) {
         if (shift <= 2f * density && state == stateIdle) return
         val cx = width / 2f
         val t = SystemClock.uptimeMillis() / 1000f
-
-        // ОБНАЖЁННАЯ ПОЛОСА = ПРОДОЛЖЕНИЕ НЕБА (без тёмной плиты).
-        val sceneView = pullSceneView
-        val sky = sceneView?.skyTopColor()
-        if (sky != null) {
-            if (sky != skyExtColor || skyExtPaint.shader == null) {
-                skyExtColor = sky
-                // Шейдер в единичной высоте; масштабируем канвас — без аллокаций на кадр.
-                skyExtPaint.shader = LinearGradient(
-                    0f, 0f, 0f, 1f, deepen(sky), sky, Shader.TileMode.CLAMP
-                )
-            }
-            canvas.save()
-            canvas.scale(1f, shift)
-            skyRect.set(0f, 0f, width.toFloat(), 1f)
-            canvas.drawRect(skyRect, skyExtPaint)
-            canvas.restore()
-            // Ночью — несколько тех же звёзд в продолжении; днём ничего лишнего.
-            sceneView.drawExtensionStars(canvas, width.toFloat(), shift)
-        }
-        // Если сцена не найдена — подложки нет вовсе (никаких тёмных плит).
-
         val text = when (state) {
             stateDone -> context.getString(R.string.updated_just_now)
             stateRefresh -> context.getString(R.string.refresh_running)
@@ -310,10 +307,8 @@ class PullRefreshLayout @JvmOverloads constructor(
                 if (thresholdCrossed) R.string.refresh_release else R.string.refresh_pull
             )
         }
-        // КАПСУЛА ВЫЕЗЖАЕТ ИЗ-ЗА КРОМКИ: верх привязан к низу полосы,
-        // при малой полосе капсула выше экрана и обрезается краем.
-        val textW = labelPaint.measureText(text)
-        val capW = capPad * 2f + iconBox + iconGap + textW
+        // Ширина НЕ зависит от текущей надписи — только от максимума (init).
+        val capW = capPad * 2f + iconBox + iconGap + capTextW
         val capTop = shift - capH - capGap
         val left = cx - capW / 2f
         capRect.set(left, capTop, left + capW, capTop + capH)
