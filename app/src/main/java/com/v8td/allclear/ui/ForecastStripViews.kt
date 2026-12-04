@@ -12,6 +12,8 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.math.abs
@@ -53,11 +55,13 @@ data class DailyColumn(
 )
 
 /**
- * База горизонтальных лент прогноза в стиле WM8 — «воздушная» редакция.
- * Лёгкость и читаемость как в референсе: компактный блок данных сверху,
- * тонкая разделительная линия, просторная пустая полоса под кривой,
- * тонкие кривые и маленькие точки, приглушённый вторичный текст,
- * иконки почасовой — разреженно (каждая 3-я колонка + маркеры).
+ * База горизонтальных лент прогноза в стиле WM8 — «воздушная» редакция,
+ * масштаб +10% (все dp-размеры и кегли внутри лент умножены на SCALE).
+ * Почасовая: компактный блок данных сверху (% зонтик / столбик / мм капля /
+ * м/с флюгер) → тонкая разделительная линия → просторная полоса с тонкой
+ * кривой → иконка В КАЖДОМ часе (живой дрейф) → время → дата у самого низа.
+ * Ежедневная: день / дата / иконка / описание / кривая макс → ПРОСТОРНЫЙ
+ * зазор → кривая мин / % + капля у самого низа.
  * Колонки от самого края карточки; кривая сплошная; аллокации в setData.
  * Защита жеста: горизонтальный свайп защищается от старших контейнеров,
  * но НЕ от своего HorizontalScrollView; вертикальный жест снимает защиту.
@@ -68,7 +72,12 @@ open class StripView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    protected val d = resources.displayMetrics.density
+    companion object {
+        /** Общий масштаб лент: +10% к размерам и кеглям. */
+        private const val SCALE = 1.1f
+    }
+
+    protected val d = resources.displayMetrics.density * SCALE
     protected val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     protected var columns = 0
     protected open val colW = 58f * d
@@ -215,7 +224,7 @@ open class StripView @JvmOverloads constructor(
         canvas.drawLine(x, y + r * 1.3f, x + r * 0.4f, y + r * 1.3f, glyphPaint)
     }
 
-    /** Капля (количество осадков). */
+    /** Капля (количество осадков / шанс). */
     protected fun drawDrop(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
         val dropPath = Path()
         dropPath.moveTo(x, y - r * 1.2f)
@@ -306,10 +315,11 @@ open class StripView @JvmOverloads constructor(
 }
 
 /**
- * ПОЧАСОВОЙ ПРОГНОЗ — «воздушный» WM8:
- * компактный блок (% зонтик / столбик / мм капля / м/с флюгер) → тонкая линия →
- * просторная полоса с тонкой кривой → разреженные иконки (каждая 3-я + маркеры) →
- * время → дата. Высота 210dp. Анимация только для видимой страницы.
+ * ПОЧАСОВОЙ ПРОГНОЗ — «воздушный» WM8, масштаб +10%:
+ * блок (% зонтик / столбик / мм капля / м/с флюгер) → тонкая линия →
+ * просторная полоса с тонкой кривой → иконка В КАЖДОМ часе (дрейф) →
+ * время → дата у самого низа. Высота 210dp (×1.1).
+ * Анимация только для видимой страницы активного приложения.
  */
 class HourlyStripView @JvmOverloads constructor(
     context: Context,
@@ -382,8 +392,8 @@ class HourlyStripView @JvmOverloads constructor(
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            // Разреженные иконки: каждая 3-я колонка + первая + маркеры (воздух WM8).
-            if (c.marker == 0 && (i == 0 || i % 3 == 0)) {
+            // Иконка В КАЖДОМ часе; лёгкий живой дрейф, свой у каждой.
+            if (c.marker == 0) {
                 val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
                 val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
                 drawIcon(canvas, i, 162f * d, 22f * d, dx, dy)
@@ -400,9 +410,10 @@ class HourlyStripView @JvmOverloads constructor(
 }
 
 /**
- * ЕЖЕДНЕВНЫЙ ПРОГНОЗ — «воздушный» WM8: день / дата / иконка (дрейф) / описание /
- * кривая макс → ПРОСТОРНЫЙ зазор → кривая мин / % + капля у самого низа.
- * Высота 246dp. Ширина колонки: ровно 5 дней от края до края.
+ * ЕЖЕДНЕВНЫЙ ПРОГНОЗ — «воздушный» WM8, масштаб +10%:
+ * день / дата / иконка (дрейф) / описание / кривая макс → ПРОСТОРНЫЙ зазор →
+ * кривая мин / % + капля у самого низа. Высота 246dp (×1.1).
+ * Ширина колонки: ровно 5 дней от края до края.
  */
 class DailyStripView @JvmOverloads constructor(
     context: Context,
@@ -543,5 +554,54 @@ class ScrollHintArrowView @JvmOverloads constructor(
             path.lineTo(cx - half + hw, cy + hh)
         }
         canvas.drawPath(path, paint)
+    }
+}
+
+/**
+ * «Сжатие-пружина» на упорах прокрутки (оставлен для совместимости с адаптером).
+ * Амплитуда уменьшена: ленты 1.5%, низ страницы 1%.
+ */
+object EdgeSpring {
+    private const val SQUASH_H = 0.985f
+    private const val SQUASH_V = 0.99f
+    private const val SQUASH_MS = 90L
+    private const val RETURN_MS = 260L
+
+    fun squashHorizontal(view: View, edgeSign: Int) {
+        if (view.scaleX != 1f) return
+        if (view.width == 0) return
+        val px = if (edgeSign < 0) 0f else view.width.toFloat()
+        if (view.pivotX != px) view.pivotX = px
+        view.animate()
+            .scaleX(SQUASH_H)
+            .setDuration(SQUASH_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                view.animate()
+                    .scaleX(1f)
+                    .setDuration(RETURN_MS)
+                    .setInterpolator(OvershootInterpolator(3f))
+                    .start()
+            }
+            .start()
+    }
+
+    fun squashBottom(view: View) {
+        if (view.scaleY != 1f) return
+        if (view.height == 0) return
+        val py = view.height.toFloat()
+        if (view.pivotY != py) view.pivotY = py
+        view.animate()
+            .scaleY(SQUASH_V)
+            .setDuration(SQUASH_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                view.animate()
+                    .scaleY(1f)
+                    .setDuration(RETURN_MS)
+                    .setInterpolator(OvershootInterpolator(3f))
+                    .start()
+            }
+            .start()
     }
 }
