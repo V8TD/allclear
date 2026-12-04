@@ -55,11 +55,10 @@ data class DailyColumn(
 
 /**
  * База горизонтальных лент прогноза в стиле WM8 — «воздушная» редакция.
- * ПРИКОЛ WM8 (почасовая): иконка — НЕПОДВИЖНЫЙ «объектив» поверх ленты.
- * Лента (часы/кривая/проценты) скроллится, а иконка стоит на месте на экране
- * (компенсирует scrollX) и показывает погоду часа, который сейчас под ней;
- * часы проезжают мимо иконки. Маркеры восхода/заката едут вместе с лентой.
- * Ежедневная лента — иконка в каждом дне (как прежде).
+ * ПРИКОЛ WM8 (почасовая): иконка погоды — НЕПОДВИЖНЫЙ «читатель» на экране.
+ * Лента (часы/кривая/проценты) едет, иконка стоит в фиксированном экранном
+ * слоте и показывает погоду часа, который сейчас под ней; часы проскальзывают
+ * мимо иконки. Маркеры восхода/заката едут вместе с лентой (привязаны к колонкам).
  * Компактный блок данных сверху, тонкая разделительная линия, просторная
  * полоса под кривой, тонкие кривые и маленькие точки, приглушённый вторичный текст.
  * Колонки от самого края карточки; кривая сплошная; аллокации в setData.
@@ -197,11 +196,11 @@ open class StripView @JvmOverloads constructor(
         dx: Float = 0f,
         dy: Float = 0f
     ) {
-        drawIconAt(canvas, i, cx(i), centerY, size, dx, dy)
+        drawIconAtX(canvas, i, cx(i), centerY, size, dx, dy)
     }
 
-    /** Иконка в ПРОИЗВОЛЬНОЙ точке x (для неподвижного «объектива»). */
-    protected fun drawIconAt(
+    /** Иконка в ПРОИЗВОЛЬНОЙ x (для неподвижных экранных слотов). */
+    protected fun drawIconAtX(
         canvas: Canvas,
         i: Int,
         x: Float,
@@ -220,7 +219,6 @@ open class StripView @JvmOverloads constructor(
         dr.draw(canvas)
     }
 
-    /** Зонтик (шанс осадков), как значок ☂ у WM8. */
     protected fun drawUmbrella(canvas: Canvas, x: Float, y: Float, r: Float, color: Int) {
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         fill.style = Paint.Style.FILL
@@ -232,7 +230,6 @@ open class StripView @JvmOverloads constructor(
         canvas.drawLine(x, y + r * 1.3f, x + r * 0.4f, y + r * 1.3f, glyphPaint)
     }
 
-    /** Капля (количество осадков). */
     protected fun drawDrop(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
         val dropPath = Path()
         dropPath.moveTo(x, y - r * 1.2f)
@@ -242,7 +239,6 @@ open class StripView @JvmOverloads constructor(
         canvas.drawPath(dropPath, paint)
     }
 
-    /** Вертикальный столбик-индикатор количества мм (как у WM8). */
     protected fun drawAmountBar(canvas: Canvas, x: Float, topY: Float, h: Float, w: Float, mm: Double?) {
         barRect.set(x - w / 2f, topY, x + w / 2f, topY + h)
         canvas.drawRect(barRect, barOutlinePaint)
@@ -254,7 +250,6 @@ open class StripView @JvmOverloads constructor(
         }
     }
 
-    /** Флюгер-стрелка ветра: указывает, КУДА дует (ОТКУДА + 180°). */
     protected fun drawWindArrow(canvas: Canvas, x: Float, y: Float, dirDeg: Int, size: Float, color: Int) {
         glyphPaint.color = color
         canvas.save()
@@ -271,7 +266,6 @@ open class StripView @JvmOverloads constructor(
         canvas.restore()
     }
 
-    /** Тонкая сглаженная кривая + маленькие точки (воздух WM8). */
     protected fun drawCurve(canvas: Canvas, ys: FloatArray, color: Int) {
         if (ys.isEmpty()) return
         curvePaint.color = color
@@ -323,12 +317,12 @@ open class StripView @JvmOverloads constructor(
 }
 
 /**
- * ПОЧАСОВОЙ ПРОГНОЗ — «воздушный» WM8 с НЕПОДВИЖНЫМ ОБЪЕКТИВОМ:
- * блок (% зонтик / столбик / мм капля / м/с флюгер) → тонкая линия →
- * просторная полоса с тонкой кривой → НЕПОДВИЖНАЯ иконка-объектив по центру
- * (лента едет, иконка стоит, часы проезжают мимо) → время → дата.
- * Маркеры восхода/заката едут вместе с лентой. Высота 210dp.
- * Анимация только для видимой страницы активного приложения.
+ * ПОЧАСОВОЙ ПРОГНОЗ — «воздушный» WM8 с НЕПОДВИЖНОЙ иконкой-«читателем»:
+ * лента едет, иконка стоит в фиксированном экранном слоте и показывает погоду
+ * часа под ней; часы проскальзывают мимо иконки. Маркеры восхода/заката едут
+ * вместе с лентой. Блок (% зонтик / столбик / мм капля / м/с флюгер) → тонкая
+ * линия → просторная полоса с тонкой кривой → неподвижные иконки → время → дата.
+ * Высота 210dp. Анимация только для видимой страницы активного приложения.
  */
 class HourlyStripView @JvmOverloads constructor(
     context: Context,
@@ -364,8 +358,14 @@ class HourlyStripView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         if (cols.isEmpty()) return
+        val hsv = parent as? HorizontalScrollView
+        val scrollX = hsv?.scrollX ?: 0
+        val viewportW = hsv?.width ?: width
+
         // Тонкая разделительная линия под блоком данных (воздух WM8).
         canvas.drawLine(0f, 80f * d, width.toFloat(), 80f * d, dividerPaint)
+
+        // Блок данных + кривая + маркеры: едут ВМЕСТЕ с лентой.
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
@@ -393,25 +393,28 @@ class HourlyStripView @JvmOverloads constructor(
                 textTemp.color = 0xFFECEFF1.toInt()
                 canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
             } else {
-                // Маркер восхода/заката едет ВМЕСТЕ с лентой.
                 drawSunMarker(canvas, i, ys[i] - 10f * d, rise = c.marker == 1)
             }
         }
         drawCurve(canvas, ys, 0xFF4FC3F7.toInt())
 
-        // НЕПОДВИЖНЫЙ ОБЪЕКТИВ: компенсируем scrollX, иконка стоит на экране
-        // по центру видимой области и показывает час, который сейчас под ней.
-        val hsv = parent as? HorizontalScrollView
-        val scrollX = hsv?.scrollX ?: 0
-        val viewW = hsv?.width ?: width
-        val lensX = scrollX + viewW / 2f
-        val lensIdx = (lensX / colW).toInt().coerceIn(0, cols.size - 1)
+        // НЕПОДВИЖНЫЕ иконки-«читатели»: стоят в экранных слотах, часы едут мимо.
+        // В координатах ленты x = scrollX + slot → на экране иконка не движется.
         val t = SystemClock.uptimeMillis() / 1000f
-        val dx = if (animating) sin(t * 0.9f) * 1.5f * d else 0f
-        val dy = if (animating) sin(t * 1.4f) * 1.2f * d else 0f
-        drawIconAt(canvas, lensIdx, lensX, 162f * d, 24f * d, dx, dy)
+        val slotStep = colW * 3f
+        var slot = colW * 1.5f
+        while (slot < viewportW) {
+            val idx = ((scrollX + slot) / colW).toInt().coerceIn(0, cols.size - 1)
+            val c = cols[idx]
+            if (c.marker == 0 && c.iconRes != 0) {
+                val dx = if (animating) sin(t * 0.9f + idx * 0.6f) * 2f * d else 0f
+                val dy = if (animating) sin(t * 1.4f + idx * 0.9f) * 1.5f * d else 0f
+                drawIconAtX(canvas, idx, scrollX + slot, 162f * d, 22f * d, dx, dy)
+            }
+            slot += slotStep
+        }
 
-        // Время и дата едут вместе с лентой (мимо объектива).
+        // Время и дата: едут вместе с лентой.
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
