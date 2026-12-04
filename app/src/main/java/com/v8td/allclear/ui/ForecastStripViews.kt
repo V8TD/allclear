@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -22,7 +23,7 @@ import kotlin.math.sin
 /**
  * Колонка почасового прогноза (одна точка кривой).
  * marker: 0 = обычный час, 1 = восход, 2 = закат (колонка-маркер WM8).
- * Ветер и мм появятся здесь после расширения моделей провайдеров.
+ * БЛОК C: ветер (м/с), направление (градусы), мм за час — nullable.
  */
 data class HourlyColumn(
     val time: String,
@@ -31,10 +32,16 @@ data class HourlyColumn(
     val temp: Double,
     val iconRes: Int,
     val code: Int,
-    val marker: Int = 0
+    val marker: Int = 0,
+    val windMs: Double? = null,
+    val windDir: Int? = null,
+    val mm: Double? = null
 )
 
-/** Колонка-день ежедневного прогноза (две точки: макс и мин). */
+/**
+ * Колонка-день ежедневного прогноза (две точки: макс и мин).
+ * БЛОК C: ветер (м/с), направление (градусы), мм за день — nullable.
+ */
 data class DailyColumn(
     val day: String,
     val date: String,
@@ -42,7 +49,10 @@ data class DailyColumn(
     val iconRes: Int,
     val max: Double,
     val min: Double,
-    val prob: Int?
+    val prob: Int?,
+    val windMs: Double? = null,
+    val windDir: Int? = null,
+    val mm: Double? = null
 )
 
 /**
@@ -73,9 +83,11 @@ open class StripView @JvmOverloads constructor(
     protected val dotInner = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val windPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val icons = ArrayList<Drawable?>()
     protected val path = Path()
     protected val markerRect = RectF()
+    protected val windArrowPath = Path()
 
     private var tDownX = 0f
     private var tDownY = 0f
@@ -103,6 +115,11 @@ open class StripView @JvmOverloads constructor(
         dashPaint.pathEffect = DashPathEffect(floatArrayOf(3f * d, 3f * d), 0f)
         markerPaint.style = Paint.Style.FILL
         markerPaint.color = 0xFFFFC107.toInt()
+        windPaint.style = Paint.Style.STROKE
+        windPaint.strokeWidth = 1.6f * d
+        windPaint.strokeCap = Paint.Cap.ROUND
+        windPaint.strokeJoin = Paint.Join.ROUND
+        windPaint.color = 0xFFB0BEC5.toInt()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -141,6 +158,10 @@ open class StripView @JvmOverloads constructor(
 
     protected fun tempLabel(v: Double): String = "${v.roundToInt()}°"
 
+    /** Миллиметры: до 10 — один знак, дальше целое. */
+    protected fun mmLabel(v: Double): String =
+        if (v < 10.0) String.format(Locale.US, "%.1f", v) else v.roundToInt().toString()
+
     /** Обрезка длинного описания многоточием (только как страховка). */
     protected fun fit(text: String, maxW: Float, p: Paint): String {
         if (p.measureText(text) <= maxW) return text
@@ -170,6 +191,25 @@ open class StripView @JvmOverloads constructor(
             (x + size / 2f).toInt(), (y + size / 2f).toInt()
         )
         dr.draw(canvas)
+    }
+
+    /**
+     * Стрелка ветра: указывает, КУДА дует (направление ОТКУДА + 180°).
+     * Рисуется канвасом с поворотом, без аллокаций в onDraw.
+     */
+    protected fun drawWindArrow(canvas: Canvas, x: Float, y: Float, dirDeg: Int, size: Float) {
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.rotate((dirDeg + 180).toFloat())
+        windArrowPath.reset()
+        windArrowPath.moveTo(0f, -size)
+        windArrowPath.lineTo(0f, size)
+        windArrowPath.moveTo(0f, -size)
+        windArrowPath.lineTo(-size * 0.5f, -size * 0.3f)
+        windArrowPath.moveTo(0f, -size)
+        windArrowPath.lineTo(size * 0.5f, -size * 0.3f)
+        canvas.drawPath(windArrowPath, windPaint)
+        canvas.restore()
     }
 
     /** Сплошная сглаженная кривая через точки колонок + точки-маркеры. */
@@ -226,9 +266,10 @@ open class StripView @JvmOverloads constructor(
 }
 
 /**
- * ПОЧАСОВОЙ ПРОГНОЗ WM8: % / кривая / иконка в КАЖДОЙ колонке (живая,
- * мягко дрейфует) / время / дата. Анимация включается только для видимой
- * страницы активного приложения и полностью останавливается иначе.
+ * ПОЧАСОВОЙ ПРОГНОЗ WM8 + БЛОК C: % / кривая / иконка в КАЖДОЙ колонке (живая,
+ * мягко дрейфует) / время / дата / строка мм / строка ветра со стрелкой-канвасом.
+ * Высота 186dp (было 150): добавлены две строки снизу.
+ * Анимация включается только для видимой страницы активного приложения.
  */
 class HourlyStripView @JvmOverloads constructor(
     context: Context,
@@ -236,7 +277,7 @@ class HourlyStripView @JvmOverloads constructor(
 ) : StripView(context, attrs) {
 
     override val colW = 58f * d
-    override val stripH = 150f * d
+    override val stripH = 186f * d
 
     private var cols: List<HourlyColumn> = emptyList()
     private var ys = FloatArray(0)
@@ -267,7 +308,7 @@ class HourlyStripView @JvmOverloads constructor(
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            if (i == 0 || c.marker != 0) drawDash(canvas, i, 40f * d, 140f * d)
+            if (i == 0 || c.marker != 0) drawDash(canvas, i, 40f * d, 176f * d)
             if (c.marker == 0) {
                 textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
                 canvas.drawText(if (c.prob != null) "${c.prob}%" else "—", x, 18f * d, textSmall)
@@ -294,19 +335,36 @@ class HourlyStripView @JvmOverloads constructor(
                 textSmall.color = 0xFF78909C.toInt()
                 canvas.drawText(c.date, x, 136f * d, textSmall)
             }
+            if (c.marker == 0) {
+                // БЛОК C: строка мм (показываем количество, когда оно есть).
+                val mm = c.mm
+                textSmall.color = if (mm != null && mm > 0.0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
+                canvas.drawText(
+                    if (mm != null) "${mmLabel(mm)} мм" else "—",
+                    x, 152f * d, textSmall
+                )
+                // БЛОК C: строка ветра — стрелка-канвас + скорость.
+                val ws = c.windMs
+                if (ws != null) {
+                    drawWindArrow(canvas, x - 12f * d, 166f * d, c.windDir ?: 0, 5f * d)
+                    textSmall.color = 0xFFB0BEC5.toInt()
+                    canvas.drawText(ws.roundToInt().toString(), x + 6f * d, 170f * d, textSmall)
+                } else {
+                    textSmall.color = 0xFF78909C.toInt()
+                    canvas.drawText("—", x, 170f * d, textSmall)
+                }
+            }
         }
         if (animating) postInvalidateOnAnimation()
     }
 }
 
 /**
- * ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8: день / дата / иконка (живая, мягко дрейфует) /
- * описание / кривые макс и мин / % + капля.
- * Ширина колонки подбирается так, чтобы ровно 5 дней помещались от края до края.
- * Высота 226dp: строка процентов опущена ниже, чтобы цифра минимума
- * у самой нижней точки кривой НЕ приближалась к процентам (зазор ~24dp).
- * Капля уменьшена на ~23% (r 4.6dp).
- * Анимация дрейфа включается только для видимой страницы активного приложения.
+ * ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8 + БЛОК C: день / дата / иконка (живая, дрейфует) /
+ * описание / кривые макс и мин / строка ветра буквой (С/ЮВ) /
+ * мм ВМЕСТО процентов, когда мм > 0 (иначе проценты с каплей).
+ * Высота 242dp (было 226): добавлена строка ветра; зазоры сохранены.
+ * Ширина колонки: ровно 5 дней от края до края.
  */
 class DailyStripView @JvmOverloads constructor(
     context: Context,
@@ -314,7 +372,7 @@ class DailyStripView @JvmOverloads constructor(
 ) : StripView(context, attrs) {
 
     override var colW = 72f * d
-    override val stripH = 226f * d
+    override val stripH = 242f * d
 
     private var cols: List<DailyColumn> = emptyList()
     private var ysMax = FloatArray(0)
@@ -381,13 +439,20 @@ class DailyStripView @JvmOverloads constructor(
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-            if (c.prob != null) {
-                val probText = "${c.prob}%"
-                val textW = textSmall.measureText(probText)
-                // Капля уменьшена (~23%): r 4.6dp, отступ 8dp держит зазор до цифр.
+            // БЛОК C: строка ветра буквой (С/ЮВ…), направление ОТКУДА.
+            textSmall.color = 0xFFB0BEC5.toInt()
+            canvas.drawText(
+                if (c.windDir != null) WeatherFormat.windDirection(context, c.windDir) else "—",
+                x, 208f * d, textSmall
+            )
+            // Нижняя строка: мм ВМЕСТО процентов, когда мм > 0; иначе % + капля.
+            val mm = c.mm
+            if (mm != null && mm > 0.0) {
+                textSmall.color = 0xFF4FC3F7.toInt()
+                val mmText = "${mmLabel(mm)} мм"
+                val textW = textSmall.measureText(mmText)
                 val dropX = x + textW / 2f + 8f * d
-                val dropY = 214f * d
+                val dropY = 222f * d
                 val r = 4.6f * d
                 dropPath.reset()
                 dropPath.moveTo(dropX, dropY - r * 1.2f)
@@ -395,9 +460,24 @@ class DailyStripView @JvmOverloads constructor(
                 dropPath.cubicTo(dropX - r, dropY + r * 0.8f, dropX - r, dropY - r * 0.2f, dropX, dropY - r * 1.2f)
                 dropPath.close()
                 canvas.drawPath(dropPath, textSmall)
-                canvas.drawText(probText, x, 218f * d, textSmall)
+                canvas.drawText(mmText, x, 226f * d, textSmall)
+            } else if (c.prob != null) {
+                textSmall.color = if (c.prob > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
+                val probText = "${c.prob}%"
+                val textW = textSmall.measureText(probText)
+                val dropX = x + textW / 2f + 8f * d
+                val dropY = 222f * d
+                val r = 4.6f * d
+                dropPath.reset()
+                dropPath.moveTo(dropX, dropY - r * 1.2f)
+                dropPath.cubicTo(dropX + r, dropY - r * 0.2f, dropX + r, dropY + r * 0.8f, dropX, dropY + r)
+                dropPath.cubicTo(dropX - r, dropY + r * 0.8f, dropX - r, dropY - r * 0.2f, dropX, dropY - r * 1.2f)
+                dropPath.close()
+                canvas.drawPath(dropPath, textSmall)
+                canvas.drawText(probText, x, 226f * d, textSmall)
             } else {
-                canvas.drawText("—", x, 218f * d, textSmall)
+                textSmall.color = 0xFF78909C.toInt()
+                canvas.drawText("—", x, 226f * d, textSmall)
             }
         }
         if (animating) postInvalidateOnAnimation()
