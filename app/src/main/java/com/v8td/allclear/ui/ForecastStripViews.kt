@@ -49,6 +49,7 @@ data class DailyColumn(
     val max: Double,
     val min: Double,
     val prob: Int?,
+    val code: Int = 3200,
     val windMs: Double? = null,
     val windDir: Int? = null,
     val mm: Double? = null
@@ -57,12 +58,15 @@ data class DailyColumn(
 /**
  * База горизонтальных лент прогноза в стиле WM8 — «воздушная» редакция,
  * масштаб +10% (все dp-размеры и кегли внутри лент умножены на SCALE).
- * Почасовая: компактный блок данных сверху (% зонтик / столбик / мм капля /
- * м/с флюгер) → тонкая разделительная линия → просторная полоса с тонкой
- * кривой → иконка В КАЖДОМ часе (живой дрейф) → время → дата у самого низа.
- * Ежедневная: день / дата / иконка / описание / кривая макс → ПРОСТОРНЫЙ
- * зазор → кривая мин / % + капля у самого низа.
- * Колонки от самого края карточки; кривая сплошная; аллокации в setData.
+ * ЗАДАЧА НА ПОТОМ (пометка Виктора): вернуться к полировке лент.
+ * Почасовая: блок данных (% зонтик / столбик / мм капля / м/с флюгер) →
+ * тонкая линия → просторная полоса с кривой → иконка В КАЖДОЙ колонке,
+ * ВКЛЮЧАЯ восход/закат (дыр больше нет) → время → дата у самого низа.
+ * Иконки осадков/грозы рисуются с компенсацией размера, чтобы облако
+ * совпадало по величине с облаком без осадков.
+ * Ежедневная: день / дата / иконка / описание / кривая макс → зазор →
+ * кривая мин / % + капля у самого низа.
+ * Колонки от края карточки; кривая сплошная; аллокации в setData.
  * Защита жеста: горизонтальный свайп защищается от старших контейнеров,
  * но НЕ от своего HorizontalScrollView; вертикальный жест снимает защиту.
  * Резина на упорах — штатная Android 12+ (задаётся в адаптере).
@@ -75,6 +79,8 @@ open class StripView @JvmOverloads constructor(
     companion object {
         /** Общий масштаб лент: +10% к размерам и кеглям. */
         private const val SCALE = 1.1f
+        /** Компенсация: у иконок с осадками облако мельче (низ отдан каплям). */
+        private const val PRECIP_ICON_BOOST = 1.15f
     }
 
     protected val d = resources.displayMetrics.density * SCALE
@@ -182,6 +188,17 @@ open class StripView @JvmOverloads constructor(
     protected fun mmColor(mm: Double?): Int =
         if (mm != null && mm > 0.0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
 
+    /** Осадки/гроза: таким иконкам нужна компенсация размера облака. */
+    protected fun isPrecipCode(code: Int): Boolean = when (code) {
+        in 0..4, 35, 37, 38, 39, 45, 47 -> true   // гроза
+        in 5..12, 17, 18, 40 -> true              // дождь/морось/ледяной
+        in 13..16, 41..43, 46 -> true             // снег/крупа
+        else -> false
+    }
+
+    protected fun iconSize(base: Float, code: Int): Float =
+        if (isPrecipCode(code)) base * PRECIP_ICON_BOOST else base
+
     protected fun fit(text: String, maxW: Float, p: Paint): String {
         if (p.measureText(text) <= maxW) return text
         var t = text
@@ -212,7 +229,6 @@ open class StripView @JvmOverloads constructor(
         dr.draw(canvas)
     }
 
-    /** Зонтик (шанс осадков), как значок ☂ у WM8. */
     protected fun drawUmbrella(canvas: Canvas, x: Float, y: Float, r: Float, color: Int) {
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         fill.style = Paint.Style.FILL
@@ -224,7 +240,6 @@ open class StripView @JvmOverloads constructor(
         canvas.drawLine(x, y + r * 1.3f, x + r * 0.4f, y + r * 1.3f, glyphPaint)
     }
 
-    /** Капля (количество осадков / шанс). */
     protected fun drawDrop(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
         val dropPath = Path()
         dropPath.moveTo(x, y - r * 1.2f)
@@ -234,7 +249,6 @@ open class StripView @JvmOverloads constructor(
         canvas.drawPath(dropPath, paint)
     }
 
-    /** Вертикальный столбик-индикатор количества мм (как у WM8). */
     protected fun drawAmountBar(canvas: Canvas, x: Float, topY: Float, h: Float, w: Float, mm: Double?) {
         barRect.set(x - w / 2f, topY, x + w / 2f, topY + h)
         canvas.drawRect(barRect, barOutlinePaint)
@@ -246,7 +260,6 @@ open class StripView @JvmOverloads constructor(
         }
     }
 
-    /** Флюгер-стрелка ветра: указывает, КУДА дует (ОТКУДА + 180°). */
     protected fun drawWindArrow(canvas: Canvas, x: Float, y: Float, dirDeg: Int, size: Float, color: Int) {
         glyphPaint.color = color
         canvas.save()
@@ -263,7 +276,6 @@ open class StripView @JvmOverloads constructor(
         canvas.restore()
     }
 
-    /** Тонкая сглаженная кривая + маленькие точки (воздух WM8). */
     protected fun drawCurve(canvas: Canvas, ys: FloatArray, color: Int) {
         if (ys.isEmpty()) return
         curvePaint.color = color
@@ -317,9 +329,9 @@ open class StripView @JvmOverloads constructor(
 /**
  * ПОЧАСОВОЙ ПРОГНОЗ — «воздушный» WM8, масштаб +10%:
  * блок (% зонтик / столбик / мм капля / м/с флюгер) → тонкая линия →
- * просторная полоса с тонкой кривой → иконка В КАЖДОМ часе (дрейф) →
- * время → дата у самого низа. Высота 210dp (×1.1).
- * Анимация только для видимой страницы активного приложения.
+ * просторная полоса с кривой → иконка В КАЖДОЙ колонке (в т.ч. восход/закат,
+ * с компенсацией размера для осадков) → время → дата у самого низа.
+ * Высота 210dp (×1.1). Анимация только для видимой страницы.
  */
 class HourlyStripView @JvmOverloads constructor(
     context: Context,
@@ -355,7 +367,6 @@ class HourlyStripView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         if (cols.isEmpty()) return
-        // Тонкая разделительная линия под блоком данных (воздух WM8).
         canvas.drawLine(0f, 80f * d, width.toFloat(), 80f * d, dividerPaint)
         for (i in cols.indices) {
             val c = cols[i]
@@ -392,11 +403,11 @@ class HourlyStripView @JvmOverloads constructor(
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            // Иконка В КАЖДОМ часе; лёгкий живой дрейф, свой у каждой.
-            if (c.marker == 0) {
+            // Иконка в КАЖДОЙ колонке, включая восход/закат (дыр нет).
+            if (c.iconRes != 0) {
                 val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
                 val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
-                drawIcon(canvas, i, 162f * d, 22f * d, dx, dy)
+                drawIcon(canvas, i, 162f * d, iconSize(22f * d, c.code), dx, dy)
             }
             textValue.color = 0xFFECEFF1.toInt()
             canvas.drawText(c.time, x, 188f * d, textValue)
@@ -411,9 +422,9 @@ class HourlyStripView @JvmOverloads constructor(
 
 /**
  * ЕЖЕДНЕВНЫЙ ПРОГНОЗ — «воздушный» WM8, масштаб +10%:
- * день / дата / иконка (дрейф) / описание / кривая макс → ПРОСТОРНЫЙ зазор →
- * кривая мин / % + капля у самого низа. Высота 246dp (×1.1).
- * Ширина колонки: ровно 5 дней от края до края.
+ * день / дата / иконка (дрейф, компенсация для осадков) / описание /
+ * кривая макс → зазор → кривая мин / % + капля у самого низа.
+ * Высота 246dp (×1.1). Ширина колонки: ровно 5 дней от края до края.
  */
 class DailyStripView @JvmOverloads constructor(
     context: Context,
@@ -472,7 +483,7 @@ class DailyStripView @JvmOverloads constructor(
             canvas.drawText(c.date, x, 32f * d, textSmall)
             val dx = if (animating) sin(t * 0.8f + i * 0.7f) * 2f * d else 0f
             val dy = if (animating) sin(t * 1.3f + i * 1.1f) * 1.5f * d else 0f
-            drawIcon(canvas, i, 52f * d, 26f * d, dx, dy)
+            drawIcon(canvas, i, 52f * d, iconSize(26f * d, c.code), dx, dy)
             textSmall.color = 0xFF90A4AE.toInt()
             canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 78f * d, textSmall)
             textTemp.color = 0xFFECEFF1.toInt()
@@ -558,7 +569,7 @@ class ScrollHintArrowView @JvmOverloads constructor(
 }
 
 /**
- * «Сжатие-пружина» на упорах прокрутки (оставлен для совместимости с адаптером).
+ * «Сжатие-пружина» на упорах прокрутки (совместимость с адаптером).
  * Амплитуда уменьшена: ленты 1.5%, низ страницы 1%.
  */
 object EdgeSpring {
