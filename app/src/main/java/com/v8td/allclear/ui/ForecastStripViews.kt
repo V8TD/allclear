@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
+import com.v8td.allclear.util.WeatherFormat
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
