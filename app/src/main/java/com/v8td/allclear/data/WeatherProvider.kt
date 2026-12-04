@@ -43,12 +43,19 @@ data class WeatherData(
     val hourlyForecast: List<HourlyForecast>
 )
 
+/**
+ * БЛОК C: ветер/направление/мм добавлены НЕобязательными полями со значениями
+ * по умолчанию — старый кэш и старые вызовы конструктора продолжают работать.
+ */
 data class DailyForecast(
     val date: Long,           // начало локального дня, ms
     val tempMin: Double,
     val tempMax: Double,
     val conditionCode: Int,
-    val precipProb: Int       // 0-100, -1 = нет данных
+    val precipProb: Int,      // 0-100, -1 = нет данных
+    val windSpeed: Double? = null,      // м/с, максимум за день
+    val windDirection: Int? = null,     // градусы, ОТКУДА дует
+    val precipMm: Double? = null        // мм за день
 )
 
 data class HourlyForecast(
@@ -56,7 +63,10 @@ data class HourlyForecast(
     val temp: Double,
     val conditionCode: Int,
     val precipProb: Int,      // 0-100, -1 = нет данных
-    val isDay: Boolean
+    val isDay: Boolean,
+    val windSpeed: Double? = null,      // м/с
+    val windDirection: Int? = null,     // градусы, ОТКУДА дует
+    val precipMm: Double? = null        // мм за час
 )
 
 /**
