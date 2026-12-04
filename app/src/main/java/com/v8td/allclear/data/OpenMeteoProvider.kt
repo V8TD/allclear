@@ -8,10 +8,9 @@ import java.util.TimeZone
 /**
  * Провайдер Open-Meteo (основной, без ключа).
  * Атрибуция: CC BY 4.0 — обязательна в экране «О приложении».
- *
  * Длинный прогноз: сначала пробуем 16 дней; если API отказывает —
  * автоматически повторяем запрос на 7 дней (проверенный вариант).
- * Пустого ответа из-за длины прогноза больше не будет.
+ * ЦЕПОЧКА 16→7 НЕ ТРОНУТА (блок C добавляет только переменные ветра/мм).
  * Парсинг дат — SimpleDateFormat (проверенный).
  * lastDebugError — полная причина последнего отказа (видна внизу экрана).
  */
@@ -29,7 +28,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val la = roundCoord(lat)
         val lo = roundCoord(lon)
         val errors = StringBuilder()
-
         for (days in intArrayOf(DAYS_LONG, DAYS_SAFE)) {
             val json = fetchJson(buildUrl(la, lo, days))
             if (json == null) {
@@ -60,9 +58,11 @@ class OpenMeteoProvider : BaseWeatherProvider() {
             "weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m," +
             "pressure_msl,dew_point_2m,is_day" +
             "&hourly=temperature_2m,weather_code,precipitation_probability," +
-            "visibility,dew_point_2m,is_day" +
+            "visibility,dew_point_2m,is_day," +
+            "wind_speed_10m,wind_direction_10m,precipitation" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min," +
-            "precipitation_probability_max,sunrise,sunset,uv_index_max" +
+            "precipitation_probability_max,sunrise,sunset,uv_index_max," +
+            "wind_speed_10m_max,wind_direction_10m_dominant,precipitation_sum" +
             "&timezone=auto" +
             "&forecast_days=$days" +
             "&wind_speed_unit=ms&precipitation_unit=mm"
@@ -72,12 +72,9 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val current = json.getJSONObject("current")
         val hourly = json.getJSONObject("hourly")
         val daily = json.getJSONObject("daily")
-
         val offsetMs = json.optInt("utc_offset_seconds", 0) * 1000L
-
         val wmoCode = current.getInt("weather_code")
         val isDayNow = current.optInt("is_day", 1) == 1
-
         val hourlyTimes = hourly.getJSONArray("time")
         val hourlyTemps = hourly.getJSONArray("temperature_2m")
         val hourlyCodes = hourly.getJSONArray("weather_code")
@@ -85,14 +82,16 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val hourlyVis = hourly.optJSONArray("visibility")
         val hourlyDew = hourly.optJSONArray("dew_point_2m")
         val hourlyIsDay = hourly.optJSONArray("is_day")
-
+        // БЛОК C: ветер/направление/мм по часам (массивы могут отсутствовать).
+        val hourlyWind = hourly.optJSONArray("wind_speed_10m")
+        val hourlyWindDir = hourly.optJSONArray("wind_direction_10m")
+        val hourlyMm = hourly.optJSONArray("precipitation")
         val nowMs = System.currentTimeMillis()
         var currentHourIndex = 0
         for (i in 0 until hourlyTimes.length()) {
             val t = parseLocalIso(hourlyTimes.getString(i), offsetMs)
             if (t <= nowMs) currentHourIndex = i else break
         }
-
         val visibility = hourlyVis?.optDouble(currentHourIndex, Double.NaN)?.let {
             if (it.isNaN()) null else it / 1000.0
         }
@@ -100,17 +99,14 @@ class OpenMeteoProvider : BaseWeatherProvider() {
             ?: hourlyDew?.optDouble(currentHourIndex, Double.NaN)?.let {
                 if (it.isNaN()) null else it
             }
-
         val uvIndex = daily.optJSONArray("uv_index_max")
             ?.optDouble(0, Double.NaN)?.let { if (it.isNaN()) null else it }
-
         val sunriseArr = daily.optJSONArray("sunrise")
         val sunsetArr = daily.optJSONArray("sunset")
         val sunrise = if (sunriseArr != null && sunriseArr.length() > 0 && !sunriseArr.isNull(0))
             parseLocalIso(sunriseArr.getString(0), offsetMs) else 0L
         val sunset = if (sunsetArr != null && sunsetArr.length() > 0 && !sunsetArr.isNull(0))
             parseLocalIso(sunsetArr.getString(0), offsetMs) else 0L
-
         val hourlyList = mutableListOf<HourlyForecast>()
         for (i in currentHourIndex until hourlyTimes.length()) {
             if (hourlyList.size >= 24) break
@@ -121,17 +117,28 @@ class OpenMeteoProvider : BaseWeatherProvider() {
                     temp = hourlyTemps.getDouble(i),
                     conditionCode = mapWmoToYahoo(hourlyCodes.getInt(i), hourIsDay),
                     precipProb = hourlyPrecip.optInt(i, -1),
-                    isDay = hourIsDay
+                    isDay = hourIsDay,
+                    windSpeed = hourlyWind?.optDouble(i, Double.NaN)?.let {
+                        if (it.isNaN()) null else it
+                    },
+                    windDirection = hourlyWindDir?.optInt(i, -1)?.let {
+                        if (it < 0) null else it
+                    },
+                    precipMm = hourlyMm?.optDouble(i, Double.NaN)?.let {
+                        if (it.isNaN()) null else it
+                    }
                 )
             )
         }
-
         val dailyDates = daily.getJSONArray("time")
         val dailyMax = daily.getJSONArray("temperature_2m_max")
         val dailyMin = daily.getJSONArray("temperature_2m_min")
         val dailyCodes = daily.getJSONArray("weather_code")
         val dailyPrecip = daily.getJSONArray("precipitation_probability_max")
-
+        // БЛОК C: ветер/направление/мм по дням.
+        val dailyWind = daily.optJSONArray("wind_speed_10m_max")
+        val dailyWindDir = daily.optJSONArray("wind_direction_10m_dominant")
+        val dailyMm = daily.optJSONArray("precipitation_sum")
         val dailyList = mutableListOf<DailyForecast>()
         for (i in 0 until dailyDates.length()) {
             dailyList.add(
@@ -140,11 +147,19 @@ class OpenMeteoProvider : BaseWeatherProvider() {
                     tempMin = dailyMin.getDouble(i),
                     tempMax = dailyMax.getDouble(i),
                     conditionCode = mapWmoToYahoo(dailyCodes.getInt(i), true),
-                    precipProb = dailyPrecip.optInt(i, -1)
+                    precipProb = dailyPrecip.optInt(i, -1),
+                    windSpeed = dailyWind?.optDouble(i, Double.NaN)?.let {
+                        if (it.isNaN()) null else it
+                    },
+                    windDirection = dailyWindDir?.optInt(i, -1)?.let {
+                        if (it < 0) null else it
+                    },
+                    precipMm = dailyMm?.optDouble(i, Double.NaN)?.let {
+                        if (it.isNaN()) null else it
+                    }
                 )
             )
         }
-
         return WeatherData(
             temperature = current.getDouble("temperature_2m"),
             feelsLike = current.getDouble("apparent_temperature"),
