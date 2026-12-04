@@ -9,7 +9,8 @@ import java.io.File
 
 /**
  * Кэш погоды в JSON-файлах внутреннего хранилища.
- * Обновлён под новую модель: dewPoint, observationTime, isDay.
+ * БЛОК C: сериализует ветер/направление/мм по часам и дням.
+ * Старые файлы без новых полей читаются как «нет данных» (null), не падают.
  * Формат файла: { "_cache_timestamp": ..., "_cache_data": {...} }
  */
 class WeatherCache(private val context: Context) {
@@ -78,8 +79,7 @@ class WeatherCache(private val context: Context) {
             try {
                 val file = cacheFile(providerName, lat, lon)
                 if (!file.exists()) return@withContext null
-                val ts = JSONObject(file.readText()).getLong(KEY_TIMESTAMP)
-                System.currentTimeMillis() - ts
+                JSONObject(file.readText()).getLong(KEY_TIMESTAMP)
             } catch (e: Exception) {
                 null
             }
@@ -130,6 +130,9 @@ class WeatherCache(private val context: Context) {
                     put("tempMax", f.tempMax)
                     put("conditionCode", f.conditionCode)
                     put("precipProb", f.precipProb)
+                    put("windSpeed", f.windSpeed ?: JSONObject.NULL)
+                    put("windDirection", f.windDirection ?: JSONObject.NULL)
+                    put("precipMm", f.precipMm ?: JSONObject.NULL)
                 })
             }
         })
@@ -141,6 +144,9 @@ class WeatherCache(private val context: Context) {
                     put("conditionCode", f.conditionCode)
                     put("precipProb", f.precipProb)
                     put("isDay", f.isDay)
+                    put("windSpeed", f.windSpeed ?: JSONObject.NULL)
+                    put("windDirection", f.windDirection ?: JSONObject.NULL)
+                    put("precipMm", f.precipMm ?: JSONObject.NULL)
                 })
             }
         })
@@ -151,26 +157,36 @@ class WeatherCache(private val context: Context) {
         j.optJSONArray("dailyForecast")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                daily.add(DailyForecast(
-                    date = o.getLong("date"),
-                    tempMin = o.getDouble("tempMin"),
-                    tempMax = o.getDouble("tempMax"),
-                    conditionCode = o.getInt("conditionCode"),
-                    precipProb = o.optInt("precipProb", -1)
-                ))
+                daily.add(
+                    DailyForecast(
+                        date = o.getLong("date"),
+                        tempMin = o.getDouble("tempMin"),
+                        tempMax = o.getDouble("tempMax"),
+                        conditionCode = o.getInt("conditionCode"),
+                        precipProb = o.optInt("precipProb", -1),
+                        windSpeed = nullableDouble(o, "windSpeed"),
+                        windDirection = nullableInt(o, "windDirection"),
+                        precipMm = nullableDouble(o, "precipMm")
+                    )
+                )
             }
         }
         val hourly = mutableListOf<HourlyForecast>()
         j.optJSONArray("hourlyForecast")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                hourly.add(HourlyForecast(
-                    time = o.getLong("time"),
-                    temp = o.getDouble("temp"),
-                    conditionCode = o.getInt("conditionCode"),
-                    precipProb = o.optInt("precipProb", -1),
-                    isDay = o.optBoolean("isDay", true)
-                ))
+                hourly.add(
+                    HourlyForecast(
+                        time = o.getLong("time"),
+                        temp = o.getDouble("temp"),
+                        conditionCode = o.getInt("conditionCode"),
+                        precipProb = o.optInt("precipProb", -1),
+                        isDay = o.optBoolean("isDay", true),
+                        windSpeed = nullableDouble(o, "windSpeed"),
+                        windDirection = nullableInt(o, "windDirection"),
+                        precipMm = nullableDouble(o, "precipMm")
+                    )
+                )
             }
         }
         return WeatherData(
@@ -199,5 +215,10 @@ class WeatherCache(private val context: Context) {
         if (!j.has(key) || j.isNull(key)) return null
         val v = j.optDouble(key, Double.NaN)
         return if (v.isNaN()) null else v
+    }
+
+    private fun nullableInt(j: JSONObject, key: String): Int? {
+        if (!j.has(key) || j.isNull(key)) return null
+        return j.optInt(key, -1).let { if (it < 0) null else it }
     }
 }
