@@ -53,14 +53,11 @@ data class DailyColumn(
 )
 
 /**
- * База горизонтальных лент прогноза в стиле WM8.
- * НАПОЛНЕНИЕ ПОЧАСОВОЙ КОЛОНКИ — КАК В WM8 (сверху вниз):
- *   «% + зонтик» (шанс осадков) → вертикальный столбик-индикатор количества →
- *   «мм + капля» (количество) → «м/с + флюгер-стрелка» (ветер, откуда дует) →
- *   кривая с температурой → иконка → время → дата.
- * Значки объясняют смысл сами, легенды-простыни не нужны.
- * ЕЖЕДНЕВНАЯ — чистая как в WM8 (день/дата/иконка/описание/две кривые)
- * плюс привычная строка «% + капля».
+ * База горизонтальных лент прогноза в стиле WM8 — «воздушная» редакция.
+ * Лёгкость и читаемость как в референсе: компактный блок данных сверху,
+ * тонкая разделительная линия, просторная пустая полоса под кривой,
+ * тонкие кривые и маленькие точки, приглушённый вторичный текст,
+ * иконки почасовой — разреженно (каждая 3-я колонка + маркеры).
  * Колонки от самого края карточки; кривая сплошная; аллокации в setData.
  * Защита жеста: горизонтальный свайп защищается от старших контейнеров,
  * но НЕ от своего HorizontalScrollView; вертикальный жест снимает защиту.
@@ -83,6 +80,7 @@ open class StripView @JvmOverloads constructor(
     protected val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val dotInner = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val barOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -98,9 +96,9 @@ open class StripView @JvmOverloads constructor(
     private var tDownY = 0f
 
     init {
-        textSmall.textSize = 11f * d
+        textSmall.textSize = 10.5f * d
         textSmall.textAlign = Paint.Align.CENTER
-        textSmall.color = 0xFFB0BEC5.toInt()
+        textSmall.color = 0xFF90A4AE.toInt()
         textValue.textSize = 13f * d
         textValue.textAlign = Paint.Align.CENTER
         textValue.color = 0xFFECEFF1.toInt()
@@ -108,7 +106,7 @@ open class StripView @JvmOverloads constructor(
         textTemp.textAlign = Paint.Align.CENTER
         textTemp.color = 0xFFECEFF1.toInt()
         curvePaint.style = Paint.Style.STROKE
-        curvePaint.strokeWidth = 2f * d
+        curvePaint.strokeWidth = 1.8f * d
         curvePaint.strokeCap = Paint.Cap.ROUND
         curvePaint.strokeJoin = Paint.Join.ROUND
         dotPaint.style = Paint.Style.FILL
@@ -116,17 +114,20 @@ open class StripView @JvmOverloads constructor(
         dotInner.color = 0xFF263238.toInt()
         dashPaint.style = Paint.Style.STROKE
         dashPaint.strokeWidth = 1f * d
-        dashPaint.color = 0x55FFFFFF
+        dashPaint.color = 0x40FFFFFF
         dashPaint.pathEffect = DashPathEffect(floatArrayOf(3f * d, 3f * d), 0f)
+        dividerPaint.style = Paint.Style.STROKE
+        dividerPaint.strokeWidth = 1f * d
+        dividerPaint.color = 0x33FFFFFF
         markerPaint.style = Paint.Style.FILL
         markerPaint.color = 0xFFFFC107.toInt()
         glyphPaint.style = Paint.Style.STROKE
-        glyphPaint.strokeWidth = 1.6f * d
+        glyphPaint.strokeWidth = 1.4f * d
         glyphPaint.strokeCap = Paint.Cap.ROUND
         glyphPaint.strokeJoin = Paint.Join.ROUND
         barOutlinePaint.style = Paint.Style.STROKE
         barOutlinePaint.strokeWidth = 1f * d
-        barOutlinePaint.color = 0x6678909C
+        barOutlinePaint.color = 0x5578909C
         barFillPaint.style = Paint.Style.FILL
         barFillPaint.color = 0xFF4FC3F7.toInt()
     }
@@ -163,7 +164,6 @@ open class StripView @JvmOverloads constructor(
 
     protected fun tempLabel(v: Double): String = "${v.roundToInt()}°"
 
-    /** Миллиметры: до 10 — один знак, дальше целое. */
     protected fun mmLabel(v: Double): String =
         if (v < 10.0) String.format(Locale.US, "%.1f", v) else v.roundToInt().toString()
 
@@ -203,7 +203,7 @@ open class StripView @JvmOverloads constructor(
         dr.draw(canvas)
     }
 
-    /** Зонтик (шанс осадков), как значок ☂ у WM8. Купол + ручка. */
+    /** Зонтик (шанс осадков), как значок ☂ у WM8. */
     protected fun drawUmbrella(canvas: Canvas, x: Float, y: Float, r: Float, color: Int) {
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         fill.style = Paint.Style.FILL
@@ -225,7 +225,7 @@ open class StripView @JvmOverloads constructor(
         canvas.drawPath(dropPath, paint)
     }
 
-    /** Вертикальный столбик-индикатор количества мм (как прямоугольник у WM8). */
+    /** Вертикальный столбик-индикатор количества мм (как у WM8). */
     protected fun drawAmountBar(canvas: Canvas, x: Float, topY: Float, h: Float, w: Float, mm: Double?) {
         barRect.set(x - w / 2f, topY, x + w / 2f, topY + h)
         canvas.drawRect(barRect, barOutlinePaint)
@@ -254,7 +254,7 @@ open class StripView @JvmOverloads constructor(
         canvas.restore()
     }
 
-    /** Сплошная сглаженная кривая через точки колонок + точки-маркеры. */
+    /** Тонкая сглаженная кривая + маленькие точки (воздух WM8). */
     protected fun drawCurve(canvas: Canvas, ys: FloatArray, color: Int) {
         if (ys.isEmpty()) return
         curvePaint.color = color
@@ -274,8 +274,8 @@ open class StripView @JvmOverloads constructor(
         canvas.drawPath(path, curvePaint)
         dotPaint.color = color
         for (i in ys.indices) {
-            canvas.drawCircle(cx(i), ys[i], 3.2f * d, dotPaint)
-            canvas.drawCircle(cx(i), ys[i], 1.6f * d, dotInner)
+            canvas.drawCircle(cx(i), ys[i], 2.8f * d, dotPaint)
+            canvas.drawCircle(cx(i), ys[i], 1.4f * d, dotInner)
         }
     }
 
@@ -306,10 +306,10 @@ open class StripView @JvmOverloads constructor(
 }
 
 /**
- * ПОЧАСОВОЙ ПРОГНОЗ — наполнение КАК В WM8:
- * «% + зонтик» / столбик-индикатор / «мм + капля» / «м/с + флюгер» /
- * кривая с температурой / иконка (живой дрейф) / время / дата.
- * Высота 182dp. Анимация только для видимой страницы активного приложения.
+ * ПОЧАСОВОЙ ПРОГНОЗ — «воздушный» WM8:
+ * компактный блок (% зонтик / столбик / мм капля / м/с флюгер) → тонкая линия →
+ * просторная полоса с тонкой кривой → разреженные иконки (каждая 3-я + маркеры) →
+ * время → дата. Высота 210dp. Анимация только для видимой страницы.
  */
 class HourlyStripView @JvmOverloads constructor(
     context: Context,
@@ -317,7 +317,7 @@ class HourlyStripView @JvmOverloads constructor(
 ) : StripView(context, attrs) {
 
     override val colW = 58f * d
-    override val stripH = 182f * d
+    override val stripH = 210f * d
 
     private var cols: List<HourlyColumn> = emptyList()
     private var ys = FloatArray(0)
@@ -338,42 +338,39 @@ class HourlyStripView @JvmOverloads constructor(
         for (c in list) { mn = min(mn, c.temp); mx = max(mx, c.temp) }
         if (list.isEmpty()) { mn = 0.0; mx = 1.0 }
         if (mx - mn < 1.0) { mn -= 1.0; mx += 1.0 }
-        ys = FloatArray(list.size) { i -> bandY(list[i].temp, mn, mx, 84f * d, 116f * d) }
+        ys = FloatArray(list.size) { i -> bandY(list[i].temp, mn, mx, 108f * d, 140f * d) }
         requestLayout()
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         if (cols.isEmpty()) return
+        // Тонкая разделительная линия под блоком данных (воздух WM8).
+        canvas.drawLine(0f, 80f * d, width.toFloat(), 80f * d, dividerPaint)
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            if (i == 0 || c.marker != 0) drawDash(canvas, i, 80f * d, 174f * d)
+            if (i == 0 || c.marker != 0) drawDash(canvas, i, 104f * d, 204f * d)
             if (c.marker == 0) {
-                // 1) Шанс осадков: «% + зонтик» (как ☂ у WM8).
                 val probColor = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
                 textSmall.color = probColor
                 val probText = if (c.prob != null) "${c.prob}%" else "—"
                 canvas.drawText(probText, x - 4f * d, 16f * d, textSmall)
-                drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 2f * d, 12f * d, 4f * d, probColor)
-                // 2) Столбик-индикатор количества мм.
-                drawAmountBar(canvas, x, 22f * d, 18f * d, 10f * d, c.mm)
-                // 3) Количество: «мм + капля».
+                drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 2f * d, 12f * d, 3.6f * d, probColor)
+                drawAmountBar(canvas, x, 24f * d, 18f * d, 9f * d, c.mm)
                 textSmall.color = mmColor(c.mm)
                 val mmT = mmText(c.mm)
-                canvas.drawText(mmT, x - 4f * d, 52f * d, textSmall)
-                drawDrop(canvas, x + textSmall.measureText(mmT) / 2f + 2f * d, 48f * d, 3.6f * d, textSmall)
-                // 4) Ветер: «м/с + флюгер-стрелка» (откуда дует).
-                textSmall.color = 0xFFB0BEC5.toInt()
+                canvas.drawText(mmT, x - 4f * d, 54f * d, textSmall)
+                drawDrop(canvas, x + textSmall.measureText(mmT) / 2f + 2f * d, 50f * d, 3.2f * d, textSmall)
+                textSmall.color = 0xFF90A4AE.toInt()
                 val windT = if (c.windMs != null) "${c.windMs.roundToInt()} м/с" else "—"
-                canvas.drawText(windT, x - 4f * d, 66f * d, textSmall)
+                canvas.drawText(windT, x - 4f * d, 68f * d, textSmall)
                 if (c.windMs != null) {
                     drawWindArrow(
-                        canvas, x + textSmall.measureText(windT) / 2f + 3f * d, 62f * d,
-                        c.windDir ?: 0, 4.5f * d, 0xFFB0BEC5.toInt()
+                        canvas, x + textSmall.measureText(windT) / 2f + 3f * d, 64f * d,
+                        c.windDir ?: 0, 4f * d, 0xFF90A4AE.toInt()
                     )
                 }
-                // Температура над точкой кривой.
                 textTemp.color = 0xFFECEFF1.toInt()
                 canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
             } else {
@@ -385,16 +382,17 @@ class HourlyStripView @JvmOverloads constructor(
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            if (c.marker == 0) {
+            // Разреженные иконки: каждая 3-я колонка + первая + маркеры (воздух WM8).
+            if (c.marker == 0 && (i == 0 || i % 3 == 0)) {
                 val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
                 val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
-                drawIcon(canvas, i, 134f * d, 22f * d, dx, dy)
+                drawIcon(canvas, i, 162f * d, 22f * d, dx, dy)
             }
             textValue.color = 0xFFECEFF1.toInt()
-            canvas.drawText(c.time, x, 156f * d, textValue)
+            canvas.drawText(c.time, x, 188f * d, textValue)
             if (c.date != null) {
                 textSmall.color = 0xFF78909C.toInt()
-                canvas.drawText(c.date, x, 170f * d, textSmall)
+                canvas.drawText(c.date, x, 202f * d, textSmall)
             }
         }
         if (animating) postInvalidateOnAnimation()
@@ -402,10 +400,9 @@ class HourlyStripView @JvmOverloads constructor(
 }
 
 /**
- * ЕЖЕДНЕВНЫЙ ПРОГНОЗ — чистый как в WM8: день / дата / иконка (дрейф) /
- * описание / кривые макс и мин / привычная строка «% + капля».
- * Никаких wind-строк, мм-строк и легенд. Высота 226dp, зазоры сохранены.
- * Ширина колонки: ровно 5 дней от края до края.
+ * ЕЖЕДНЕВНЫЙ ПРОГНОЗ — «воздушный» WM8: день / дата / иконка (дрейф) / описание /
+ * кривая макс → ПРОСТОРНЫЙ зазор → кривая мин / % + капля у самого низа.
+ * Высота 246dp. Ширина колонки: ровно 5 дней от края до края.
  */
 class DailyStripView @JvmOverloads constructor(
     context: Context,
@@ -413,7 +410,7 @@ class DailyStripView @JvmOverloads constructor(
 ) : StripView(context, attrs) {
 
     override var colW = 72f * d
-    override val stripH = 226f * d
+    override val stripH = 246f * d
 
     private var cols: List<DailyColumn> = emptyList()
     private var ysMax = FloatArray(0)
@@ -447,7 +444,7 @@ class DailyStripView @JvmOverloads constructor(
         if (mxMax - mnMax < 1.0) { mnMax -= 1.0; mxMax += 1.0 }
         if (mxMin - mnMin < 1.0) { mnMin -= 1.0; mxMin += 1.0 }
         ysMax = FloatArray(list.size) { i -> bandY(list[i].max, mnMax, mxMax, 100f * d, 128f * d) }
-        ysMin = FloatArray(list.size) { i -> bandY(list[i].min, mnMin, mxMin, 152f * d, 180f * d) }
+        ysMin = FloatArray(list.size) { i -> bandY(list[i].min, mnMin, mxMin, 168f * d, 196f * d) }
         requestLayout()
         invalidate()
     }
@@ -465,11 +462,11 @@ class DailyStripView @JvmOverloads constructor(
             val dx = if (animating) sin(t * 0.8f + i * 0.7f) * 2f * d else 0f
             val dy = if (animating) sin(t * 1.3f + i * 1.1f) * 1.5f * d else 0f
             drawIcon(canvas, i, 52f * d, 26f * d, dx, dy)
-            textSmall.color = 0xFFB0BEC5.toInt()
+            textSmall.color = 0xFF90A4AE.toInt()
             canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 78f * d, textSmall)
             textTemp.color = 0xFFECEFF1.toInt()
             canvas.drawText(tempLabel(c.max), x, ysMax[i] - 6f * d, textTemp)
-            textTemp.color = 0xFFB0BEC5.toInt()
+            textTemp.color = 0xFF90A4AE.toInt()
             canvas.drawText(tempLabel(c.min), x, ysMin[i] + 14f * d, textTemp)
         }
         drawCurve(canvas, ysMax, 0xFFFF9800.toInt())
@@ -481,10 +478,10 @@ class DailyStripView @JvmOverloads constructor(
             if (c.prob != null) {
                 val probText = "${c.prob}%"
                 val textW = textSmall.measureText(probText)
-                drawDrop(canvas, x + textW / 2f + 8f * d, 214f * d, 4.6f * d, textSmall)
-                canvas.drawText(probText, x, 218f * d, textSmall)
+                drawDrop(canvas, x + textW / 2f + 8f * d, 228f * d, 4.2f * d, textSmall)
+                canvas.drawText(probText, x, 232f * d, textSmall)
             } else {
-                canvas.drawText("—", x, 218f * d, textSmall)
+                canvas.drawText("—", x, 232f * d, textSmall)
             }
         }
         if (animating) postInvalidateOnAnimation()
