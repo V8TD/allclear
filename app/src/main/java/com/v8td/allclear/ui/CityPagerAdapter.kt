@@ -47,6 +47,7 @@ import kotlin.math.roundToInt
  * Тяга ВНИЗ из покоя: PullRefreshLayout; по плашкам — вся конструкция,
  * по сцене — сцена относительно плашек.
  * МИНИ-СТРОКА: четыре МАТОВЫЕ СКРУГЛЁННЫЕ плашки; УФ компактным числом.
+ * БЛОК C: в ленты передаются ветер/направление/мм по часам и дням.
  * Резина на упорах — штатная Android 12+; вибро-тики VIRTUAL_KEY;
  * стрелки-подсказки видны с первого запуска; дрейф иконок обеих лент.
  * ЗАДАЧА НА ПОТОМ (этап настроек): регулятор прозрачности плашек и тумблер
@@ -176,7 +177,10 @@ class CityPagerAdapter(
                     temp = temp,
                     iconRes = if (h != null) WeatherIcons.iconFor(code, h.isDay) else 0,
                     code = code,
-                    marker = marker
+                    marker = marker,
+                    windMs = h?.windSpeed,
+                    windDir = h?.windDirection,
+                    mm = h?.precipMm
                 )
             )
         }
@@ -649,7 +653,10 @@ class CityPagerAdapter(
                     iconRes = WeatherIcons.iconFor(d.conditionCode, true),
                     max = d.tempMax,
                     min = d.tempMin,
-                    prob = if (d.precipProb >= 0) d.precipProb else null
+                    prob = if (d.precipProb >= 0) d.precipProb else null,
+                    windMs = d.windSpeed,
+                    windDir = d.windDirection,
+                    mm = d.precipMm
                 )
             })
             tilesAdapter.submit(data)
