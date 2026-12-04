@@ -1,6 +1,7 @@
 package com.v8td.allclear.ui
 import android.Manifest
 import android.graphics.Color
+import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
@@ -62,11 +63,10 @@ showHint(getString(R.string.location_permission_needed))
      * размеры надписей больше не зависят от системной настройки,
      * а уменьшенный системный шрифт по-прежнему уважается.
      */
-    override fun attachBaseContext(newBase: Context) {
+        override fun attachBaseContext(newBase: Context) {
         val config = Configuration(newBase.resources.configuration)
-        config.fontScale = config.fontScale.coerceAtMost(1.0f)
-        applyOverrideConfiguration(config)
-        super.attachBaseContext(newBase)
+        config.fontScale = 1.0f
+        super.attachBaseContext(newBase.createConfigurationContext(config))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
