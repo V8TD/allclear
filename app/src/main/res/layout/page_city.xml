@@ -5,10 +5,9 @@
              в покое пропускает касания верхней прозрачной зоны к мини-плашкам;
              прозрачный спейсер cardsSpacer высотой с шапку = «крюки».
      Слой 3 (служебный): sceneTouchZone — зона толчка сцены, высота = верх мини-строки.
-     Мини-строка: ЧЕТЫРЕ МАТОВЫЕ СКРУГЛЁННЫЕ плашки с откликом на нажатие;
-     УДЕРЖАНИЕ = выбор показателя (короткий тап отключён); кегли 10/15sp.
-     УМНАЯ ШАПКА: высота шапки растёт под фактический текст+мини-строку
-     при любом системном размере шрифта (адаптер), наездов нет. -->
+     Мини-строка: ЧЕТЫРЕ МАТОВЫЕ СКРУГЛЁННЫЕ плашки; УДЕРЖАНИЕ = выбор показателя.
+     УМНАЯ ШАПКА: высота растёт под фактический текст+мини-строку при любом шрифте.
+     ЛЕНТЫ: единая система обозначений + легенда под заголовком каждой карточки. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pageRoot"
     android:layout_width="match_parent"
@@ -274,7 +273,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="320dp" />
 
-            <!-- Карточка: почасовой прогноз. -->
+            <!-- Карточка: почасовой прогноз. Заголовок + стрелка + легенда. -->
             <LinearLayout
                 android:id="@+id/cardHourly"
                 android:layout_width="match_parent"
@@ -308,6 +307,18 @@
                         android:layout_marginStart="6dp" />
                 </LinearLayout>
 
+                <!-- Легенда обозначений: объясняет % / мм / ветер один раз. -->
+                <TextView
+                    android:id="@+id/hourlyLegend"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginEnd="12dp"
+                    android:text="@string/legend_strip"
+                    android:textColor="#FF78909C"
+                    android:textSize="9sp" />
+
                 <HorizontalScrollView
                     android:id="@+id/hourlyScroll"
                     android:layout_width="match_parent"
@@ -324,7 +335,7 @@
                 </HorizontalScrollView>
             </LinearLayout>
 
-            <!-- Карточка: ежедневный прогноз. -->
+            <!-- Карточка: ежедневный прогноз. Ровно 5 колонок + легенда. -->
             <LinearLayout
                 android:id="@+id/cardDaily"
                 android:layout_width="match_parent"
@@ -357,6 +368,18 @@
                         android:layout_height="16dp"
                         android:layout_marginStart="6dp" />
                 </LinearLayout>
+
+                <!-- Легенда обозначений: объясняет % / мм / ветер один раз. -->
+                <TextView
+                    android:id="@+id/dailyLegend"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginEnd="12dp"
+                    android:text="@string/legend_strip"
+                    android:textColor="#FF78909C"
+                    android:textSize="9sp" />
 
                 <HorizontalScrollView
                     android:id="@+id/dailyScroll"
