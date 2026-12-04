@@ -33,25 +33,21 @@ import kotlin.math.roundToInt
 /**
  * Страницы городов для ViewPager2. ДВА СЛОЯ + КРЮКИ.
  * Сцена закреплена фоном; плашки (cardsDeck) висят на ней крюками-упорами.
- * УМНАЯ ШАПКА: высота шапки = max(320dp + строка состояния,
- * фактическая высота текста + мини-строка + зазоры). При любом системном
- * размере шрифта (вплоть до 200%) шапка растёт, и мини-плашки НИКОГДА
- * не наезжают на «Обновлено…»; спейсер крюков и зона пропуска касаний
- * получают ту же высоту. Системный размер шрифта уважается.
+ * УМНАЯ ШАПКА: высота = max(320dp + строка состояния, текст + мини-строка + зазоры);
+ * при любом системном шрифте мини-плашки не наезжают на «Обновлено…».
  * Толчок ВВЕРХ по сцене: сцена сжимается и тянет плашки (крюки держат),
- * сжатие держится пока давим (запрет перехвата старшими), отпустил — пружина.
- * Зона толчка sceneTouchZone ограничена ВЕРХОМ мини-строки.
- * DeckScrollView в покое ПРОПУСКАЕТ касания верхней прозрачной зоны вниз,
- * к мини-плашкам: ТОЛЬКО УДЕРЖАНИЕ = выбор показателя (короткий тап отключён).
+ * сжатие держится пока давим; отпустил — пружина.
+ * DeckScrollView в покое пропускает касания верхней зоны к мини-плашкам:
+ * ТОЛЬКО УДЕРЖАНИЕ = выбор показателя (короткий тап отключён).
  * Прокрутка ВВЕРХ по плашкам: плашки скользят поверх сцены сами.
  * Тяга ВНИЗ из покоя: PullRefreshLayout; по плашкам — вся конструкция,
  * по сцене — сцена относительно плашек.
- * МИНИ-СТРОКА: четыре МАТОВЫЕ СКРУГЛЁННЫЕ плашки; УФ компактным числом.
- * БЛОК C: в ленты передаются ветер/направление/мм по часам и дням.
+ * МИНИ-СТРОКА: четыре матовые скруглённые плашки; УФ компактным числом.
+ * ЛЕНТЫ: иконка погоды теперь и в колонках восхода/заката (дыр нет);
+ * у иконок осадков компенсация размера (см. ForecastStripViews).
+ * ЗАДАЧА НА ПОТОМ (пометка Виктора): вернуться к полировке лент.
  * Резина на упорах — штатная Android 12+; вибро-тики VIRTUAL_KEY;
  * стрелки-подсказки видны с первого запуска; дрейф иконок обеих лент.
- * ЗАДАЧА НА ПОТОМ (этап настроек): регулятор прозрачности плашек и тумблер
- * «фиксированный размер шрифта / автоподстройка» (автоподстройка уже есть).
  */
 class CityPagerAdapter(
     private val context: Context
@@ -82,13 +78,11 @@ class CityPagerAdapter(
         if (index >= 0) notifyItemChanged(index)
     }
 
-    /** Может ли текущая страница прокручиваться вверх (для потягивателя). */
     fun canCurrentPageScrollUp(): Boolean {
         val holder = holders[activePosition] ?: return false
         return holder.binding.scrollContent.canScrollVertically(-1)
     }
 
-    /** Какая страница видима и активно ли приложение — сцена и живые иконки обеих лент. */
     fun setActivePage(position: Int, isResumed: Boolean) {
         activePosition = position
         resumed = isResumed
@@ -101,7 +95,6 @@ class CityPagerAdapter(
         }
     }
 
-    /** Диагностика от репозитория: показывается в textAsOf при отсутствии данных. */
     fun setDiagnostic(text: String?) {
         diagnosticText = text
         val holder = holders[activePosition] ?: return
@@ -168,6 +161,12 @@ class CityPagerAdapter(
             val temp = h?.temp ?: interpolatedTemp(points, idx)
             val code = h?.conditionCode ?: lastCode
             lastCode = code
+            // Иконка есть и у маркеров: восход — дневная, закат — ночная.
+            val iconRes = if (h != null) {
+                WeatherIcons.iconFor(code, h.isDay)
+            } else {
+                WeatherIcons.iconFor(code, marker == 1)
+            }
             result.add(
                 HourlyColumn(
                     time = if (idx == 0 && marker == 0) context.getString(R.string.now)
@@ -175,19 +174,15 @@ class CityPagerAdapter(
                     date = WeatherFormat.shortDate(t),
                     prob = h?.precipProb?.takeIf { it >= 0 },
                     temp = temp,
-                    iconRes = if (h != null) WeatherIcons.iconFor(code, h.isDay) else 0,
+                    iconRes = iconRes,
                     code = code,
-                    marker = marker,
-                    windMs = h?.windSpeed,
-                    windDir = h?.windDirection,
-                    mm = h?.precipMm
+                    marker = marker
                 )
             )
         }
         return result
     }
 
-    /** Температура маркера — линейно между соседними часами. */
     private fun interpolatedTemp(
         points: List<Triple<Long, Int, HourlyForecast?>>,
         idx: Int
@@ -239,8 +234,6 @@ class CityPagerAdapter(
             setupScenePush()
             setupMiniChooser()
             syncPushZone()
-            // УМНАЯ ШАПКА: любая смена высоты текста или мини-строки
-            // (системный шрифт, длинное имя, район) пересчитывает высоту шапки.
             binding.headerText.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 syncHeaderHeight()
             }
@@ -250,12 +243,6 @@ class CityPagerAdapter(
             }
         }
 
-        /**
-         * УМНАЯ ШАПКА: высота = max(база 320dp + строка состояния,
-         * текст + мини-строка + зазор + нижний отступ мини-строки).
-         * Спейсер крюков и зона пропуска касаний получают ту же высоту,
-         * поэтому мини-плашки никогда не наезжают на текст шапки.
-         */
         private fun syncHeaderHeight() {
             val dens = binding.root.resources.displayMetrics.density
             val base = (320f * dens).toInt() + statusInset
@@ -276,11 +263,6 @@ class CityPagerAdapter(
             binding.scrollContent.passThroughBottom = target
         }
 
-        /**
-         * Зона толчка сцены заканчивается ТАМ, где начинается мини-строка;
-         * зона пропуска касаний DeckScrollView = высота шапки, чтобы в покое
-         * касания мини-плашек доходили до плашек, а не съедались прокруткой.
-         */
         private fun syncPushZone() {
             val top = binding.miniRow.top
             if (top <= 0) return
@@ -291,11 +273,6 @@ class CityPagerAdapter(
             }
         }
 
-        /**
-         * Системные отступы: строка состояния добавляется к базе шапки;
-         * текст ниже иконок; низ — жестовая полоса. Фактическую высоту
-         * шапки доводит syncHeaderHeight (умная подстройка под шрифт).
-         */
         private fun setupInsets() {
             val dens = binding.root.resources.displayMetrics.density
             val baseTextTop = (6f * dens).toInt()
@@ -314,13 +291,6 @@ class CityPagerAdapter(
             binding.root.post { ViewCompat.requestApplyInsets(binding.root) }
         }
 
-        /**
-         * Толчок ВВЕРХ по сцене из покоя: сцена сжимается (pivot верх) и ровно
-         * на величину сжатия тянет плашки (translationY = -push) — крюки держат.
-         * Распознав толчок (dy < -slop), зона запрещает старшим перехватывать
-         * жест до отпускания — сжатие ДЕРЖИТСЯ, пока давим, без срывов.
-         * Отпустил — оба слоя пружинят обратно. Прокрутку не трогает.
-         */
         private fun setupScenePush() {
             val zone = binding.sceneTouchZone
             val scene = binding.headerBlock
@@ -393,8 +363,6 @@ class CityPagerAdapter(
             cards.translationY = -push
         }
 
-        // --- Настраиваемая мини-строка ---
-
         private fun miniKeys(): List<String> {
             val raw = prefs.getString("mini_row_slots", null)
                 ?: "wind,humidity,pressure,uv"
@@ -414,7 +382,6 @@ class CityPagerAdapter(
             else -> context.getString(R.string.wind)
         }
 
-        /** ТОЛЬКО УДЕРЖАНИЕ по плашке → выбор показателя; выбор сохраняется. */
         private fun setupMiniChooser() {
             val options = listOf(
                 "wind", "humidity", "pressure", "uv", "visibility", "feels", "dew", "precip"
@@ -441,7 +408,6 @@ class CityPagerAdapter(
             }
         }
 
-        /** Заполнить четыре плашки по сохранённому набору показателей. */
         private fun applyMini(data: WeatherData?) {
             val keys = miniKeys()
             for (i in 0..3) {
@@ -476,7 +442,6 @@ class CityPagerAdapter(
                         value.text = bigSmall(s.dropLast(1), s.takeLast(1))
                     }
                     "uv" -> {
-                        // Компактное число: уровень словом живёт в плитках подробностей.
                         label.text = miniLabel(key)
                         value.text = data.uvIndex?.roundToInt()?.toString() ?: WeatherFormat.DASH
                     }
@@ -503,14 +468,10 @@ class CityPagerAdapter(
             }
         }
 
-        /**
-         * Лёгкий чёткий тик на краю прокрутки — системный UI-канал.
-         */
         private fun triggerEdgeHaptic() {
             binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         }
 
-        /** Направление стрелки-подсказки по текущему положению ленты. */
         private fun refreshHint(hsv: HorizontalScrollView, hint: ScrollHintArrowView) {
             val maxScroll = max(0, (hsv.getChildAt(0)?.width ?: 0) - hsv.width)
             if (maxScroll <= 0) {
@@ -526,11 +487,6 @@ class CityPagerAdapter(
             }
         }
 
-        /**
-         * Вибро-тики на упорах + штатная резина Android 12+.
-         * Стрелка пересчитывается при смене размеров (видна с первого запуска).
-         * Зона толчка сцены живёт только в покое (scrollY == 0).
-         */
         private fun setupScrollHaptics() {
             if (scrollListenersAttached) return
             scrollListenersAttached = true
@@ -579,7 +535,6 @@ class CityPagerAdapter(
                     else if (!isTop) topNotified = false
                     if (isBottom && !bottomNotified) { haptic(); bottomNotified = true }
                     else if (!isBottom) bottomNotified = false
-                    // Плашки сошли с крюков — зона толчка сцены не нужна.
                     binding.sceneTouchZone.visibility = if (isTop) View.VISIBLE else View.GONE
                 }
             }
@@ -588,7 +543,6 @@ class CityPagerAdapter(
             attachVertical(binding.scrollContent)
         }
 
-        /** Значение мини-строки: цифра крупно + единица мелко (как в WM8). */
         private fun bigSmall(value: String, unit: String): CharSequence {
             if (unit.isEmpty()) return value
             val sb = SpannableStringBuilder(value)
@@ -654,9 +608,7 @@ class CityPagerAdapter(
                     max = d.tempMax,
                     min = d.tempMin,
                     prob = if (d.precipProb >= 0) d.precipProb else null,
-                    windMs = d.windSpeed,
-                    windDir = d.windDirection,
-                    mm = d.precipMm
+                    code = d.conditionCode
                 )
             })
             tilesAdapter.submit(data)
@@ -693,7 +645,6 @@ class CityPagerAdapter(
             b.sunArcView.setSunTimes(data.sunrise, data.sunset)
         }
 
-        /** День сейчас: по восходу/закату, иначе по почасовому флагу, иначе по часам. */
         private fun isDayNow(data: WeatherData): Boolean {
             val now = System.currentTimeMillis()
             if (data.sunrise > 0 && data.sunset > data.sunrise) {
