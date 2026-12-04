@@ -12,6 +12,7 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.widget.HorizontalScrollView
 import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.math.abs
@@ -54,10 +55,11 @@ data class DailyColumn(
 
 /**
  * База горизонтальных лент прогноза в стиле WM8 — «воздушная» редакция.
- * ПРИКОЛ WM8: иконка в почасовой ленте стоит только в ТОЧКАХ СМЕНЫ ПОГОДЫ
- * (иконка отличается от предыдущей колонки), плюс первая колонка и маркеры
- * восхода/заката. Между смены — пустые колонки: лента дышит, иконка читается
- * как отметка «здесь погода повернула». Ежедневная — иконка в каждом дне.
+ * ПРИКОЛ WM8 (почасовая): иконка — НЕПОДВИЖНЫЙ «объектив» поверх ленты.
+ * Лента (часы/кривая/проценты) скроллится, а иконка стоит на месте на экране
+ * (компенсирует scrollX) и показывает погоду часа, который сейчас под ней;
+ * часы проезжают мимо иконки. Маркеры восхода/заката едут вместе с лентой.
+ * Ежедневная лента — иконка в каждом дне (как прежде).
  * Компактный блок данных сверху, тонкая разделительная линия, просторная
  * полоса под кривой, тонкие кривые и маленькие точки, приглушённый вторичный текст.
  * Колонки от самого края карточки; кривая сплошная; аллокации в setData.
@@ -195,12 +197,25 @@ open class StripView @JvmOverloads constructor(
         dx: Float = 0f,
         dy: Float = 0f
     ) {
+        drawIconAt(canvas, i, cx(i), centerY, size, dx, dy)
+    }
+
+    /** Иконка в ПРОИЗВОЛЬНОЙ точке x (для неподвижного «объектива»). */
+    protected fun drawIconAt(
+        canvas: Canvas,
+        i: Int,
+        x: Float,
+        centerY: Float,
+        size: Float,
+        dx: Float = 0f,
+        dy: Float = 0f
+    ) {
         val dr = icons.getOrNull(i) ?: return
-        val x = cx(i) + dx
-        val y = centerY + dy
+        val px = x + dx
+        val py = centerY + dy
         dr.setBounds(
-            (x - size / 2f).toInt(), (y - size / 2f).toInt(),
-            (x + size / 2f).toInt(), (y + size / 2f).toInt()
+            (px - size / 2f).toInt(), (py - size / 2f).toInt(),
+            (px + size / 2f).toInt(), (py + size / 2f).toInt()
         )
         dr.draw(canvas)
     }
@@ -308,11 +323,12 @@ open class StripView @JvmOverloads constructor(
 }
 
 /**
- * ПОЧАСОВОЙ ПРОГНОЗ — «воздушный» WM8 с ПРИКОЛОМ иконок:
- * иконка только в точках смены погоды + первая колонка + маркеры.
- * Блок (% зонтик / столбик / мм капля / м/с флюгер) → тонкая линия →
- * просторная полоса с тонкой кривой → разреженные иконки → время → дата.
- * Высота 210dp. Анимация только для видимой страницы активного приложения.
+ * ПОЧАСОВОЙ ПРОГНОЗ — «воздушный» WM8 с НЕПОДВИЖНЫМ ОБЪЕКТИВОМ:
+ * блок (% зонтик / столбик / мм капля / м/с флюгер) → тонкая линия →
+ * просторная полоса с тонкой кривой → НЕПОДВИЖНАЯ иконка-объектив по центру
+ * (лента едет, иконка стоит, часы проезжают мимо) → время → дата.
+ * Маркеры восхода/заката едут вместе с лентой. Высота 210dp.
+ * Анимация только для видимой страницы активного приложения.
  */
 class HourlyStripView @JvmOverloads constructor(
     context: Context,
@@ -377,23 +393,28 @@ class HourlyStripView @JvmOverloads constructor(
                 textTemp.color = 0xFFECEFF1.toInt()
                 canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
             } else {
+                // Маркер восхода/заката едет ВМЕСТЕ с лентой.
                 drawSunMarker(canvas, i, ys[i] - 10f * d, rise = c.marker == 1)
             }
         }
         drawCurve(canvas, ys, 0xFF4FC3F7.toInt())
+
+        // НЕПОДВИЖНЫЙ ОБЪЕКТИВ: компенсируем scrollX, иконка стоит на экране
+        // по центру видимой области и показывает час, который сейчас под ней.
+        val hsv = parent as? HorizontalScrollView
+        val scrollX = hsv?.scrollX ?: 0
+        val viewW = hsv?.width ?: width
+        val lensX = scrollX + viewW / 2f
+        val lensIdx = (lensX / colW).toInt().coerceIn(0, cols.size - 1)
         val t = SystemClock.uptimeMillis() / 1000f
-        // ПРИКОЛ WM8: иконка только там, где погода сменилась (или первая/маркер).
-        var prevIcon = -1
+        val dx = if (animating) sin(t * 0.9f) * 1.5f * d else 0f
+        val dy = if (animating) sin(t * 1.4f) * 1.2f * d else 0f
+        drawIconAt(canvas, lensIdx, lensX, 162f * d, 24f * d, dx, dy)
+
+        // Время и дата едут вместе с лентой (мимо объектива).
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            val isChange = c.iconRes != prevIcon
-            prevIcon = c.iconRes
-            if (c.marker == 0 && (i == 0 || isChange)) {
-                val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
-                val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
-                drawIcon(canvas, i, 162f * d, 22f * d, dx, dy)
-            }
             textValue.color = 0xFFECEFF1.toInt()
             canvas.drawText(c.time, x, 188f * d, textValue)
             if (c.date != null) {
