@@ -60,10 +60,13 @@ data class DailyColumn(
  * База горизонтальных лент прогноза в стиле WM8.
  * Колонки начинаются от самого края карточки (без левого поля).
  * Кривая сплошная через всю ленту; все аллокации — в setData.
- * Защита жеста: при касании ленты горизонтальный свайп защищается от
- * старших контейнеров (ViewPager2 листал бы города вместо ленты),
- * но НЕ от собственного HorizontalScrollView. Явный вертикальный жест
- * снимает защиту — страница и потягивание работают как обычно.
+ * ЕДИНАЯ СИСТЕМА ОБОЗНАЧЕНИЙ (без стрелок-загадок):
+ *  - ветер = буква направления (ОТКУДА дует) + скорость + «м/с»;
+ *  - осадки = ВСЕГДА две строки в одном порядке: шанс «%» с каплей,
+ *    под ним количество «мм» (ноль серым, нет данных — прочерк);
+ *  - легенда под заголовком карточки объясняет обозначения один раз.
+ * Защита жеста: горизонтальный свайп защищается от старших контейнеров,
+ * но НЕ от собственного HorizontalScrollView; вертикальный жест снимает защиту.
  * Резина на упорах лент — штатная Android 12+ (задаётся в адаптере).
  */
 open class StripView @JvmOverloads constructor(
@@ -84,11 +87,9 @@ open class StripView @JvmOverloads constructor(
     protected val dotInner = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    protected val windPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val icons = ArrayList<Drawable?>()
     protected val path = Path()
     protected val markerRect = RectF()
-    protected val windArrowPath = Path()
 
     private var tDownX = 0f
     private var tDownY = 0f
@@ -116,11 +117,6 @@ open class StripView @JvmOverloads constructor(
         dashPaint.pathEffect = DashPathEffect(floatArrayOf(3f * d, 3f * d), 0f)
         markerPaint.style = Paint.Style.FILL
         markerPaint.color = 0xFFFFC107.toInt()
-        windPaint.style = Paint.Style.STROKE
-        windPaint.strokeWidth = 1.6f * d
-        windPaint.strokeCap = Paint.Cap.ROUND
-        windPaint.strokeJoin = Paint.Join.ROUND
-        windPaint.color = 0xFFB0BEC5.toInt()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -163,6 +159,20 @@ open class StripView @JvmOverloads constructor(
     protected fun mmLabel(v: Double): String =
         if (v < 10.0) String.format(Locale.US, "%.1f", v) else v.roundToInt().toString()
 
+    /** Ветер словами: буква ОТКУДА + скорость + единица. Без стрелок-загадок. */
+    protected fun windLabel(dir: Int?, ms: Double?): String {
+        if (ms == null) return "—"
+        val letter = WeatherFormat.windDirection(context, dir ?: 0)
+        return "$letter ${ms.roundToInt()} м/с"
+    }
+
+    /** Строка количества осадков: всегда «N мм», ноль серым, нет данных — прочерк. */
+    protected fun mmText(mm: Double?): String =
+        if (mm != null) "${mmLabel(mm)} мм" else "—"
+
+    protected fun mmColor(mm: Double?): Int =
+        if (mm != null && mm > 0.0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
+
     /** Обрезка длинного описания многоточием (только как страховка). */
     protected fun fit(text: String, maxW: Float, p: Paint): String {
         if (p.measureText(text) <= maxW) return text
@@ -192,25 +202,6 @@ open class StripView @JvmOverloads constructor(
             (x + size / 2f).toInt(), (y + size / 2f).toInt()
         )
         dr.draw(canvas)
-    }
-
-    /**
-     * Стрелка ветра: указывает, КУДА дует (направление ОТКУДА + 180°).
-     * Рисуется канвасом с поворотом, без аллокаций в onDraw.
-     */
-    protected fun drawWindArrow(canvas: Canvas, x: Float, y: Float, dirDeg: Int, size: Float) {
-        canvas.save()
-        canvas.translate(x, y)
-        canvas.rotate((dirDeg + 180).toFloat())
-        windArrowPath.reset()
-        windArrowPath.moveTo(0f, -size)
-        windArrowPath.lineTo(0f, size)
-        windArrowPath.moveTo(0f, -size)
-        windArrowPath.lineTo(-size * 0.5f, -size * 0.3f)
-        windArrowPath.moveTo(0f, -size)
-        windArrowPath.lineTo(size * 0.5f, -size * 0.3f)
-        canvas.drawPath(windArrowPath, windPaint)
-        canvas.restore()
     }
 
     /** Сплошная сглаженная кривая через точки колонок + точки-маркеры. */
@@ -249,6 +240,16 @@ open class StripView @JvmOverloads constructor(
         canvas.drawLine(x, fromY, x, toY, dashPaint)
     }
 
+    /** Капля осадков рядом с процентами (шанс). */
+    protected fun drawDrop(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
+        val dropPath = Path()
+        dropPath.moveTo(x, y - r * 1.2f)
+        dropPath.cubicTo(x + r, y - r * 0.2f, x + r, y + r * 0.8f, x, y + r)
+        dropPath.cubicTo(x - r, y + r * 0.8f, x - r, y - r * 0.2f, x, y - r * 1.2f)
+        dropPath.close()
+        canvas.drawPath(dropPath, paint)
+    }
+
     /** Маркер восхода/заката: половинка солнца с лучами и стрелкой вверх/вниз. */
     protected fun drawSunMarker(canvas: Canvas, i: Int, y: Float, rise: Boolean) {
         val x = cx(i)
@@ -267,9 +268,10 @@ open class StripView @JvmOverloads constructor(
 }
 
 /**
- * ПОЧАСОВОЙ ПРОГНОЗ WM8 + БЛОК C: % / кривая / иконка в КАЖДОЙ колонке (живая,
- * мягко дрейфует) / время / дата / строка мм / строка ветра со стрелкой-канвасом.
- * Высота 186dp (было 150): добавлены две строки снизу.
+ * ПОЧАСОВОЙ ПРОГНОЗ WM8 + БЛОК C (единая система):
+ * шанс «%» / количество «мм» (две строки сверху, всегда в одном порядке) /
+ * кривая / иконка в КАЖДОЙ колонке (живой дрейф) / время / дата /
+ * ветер словами «СВ 2 м/с» внизу. Высота 186dp.
  * Анимация включается только для видимой страницы активного приложения.
  */
 class HourlyStripView @JvmOverloads constructor(
@@ -311,8 +313,12 @@ class HourlyStripView @JvmOverloads constructor(
             val x = cx(i)
             if (i == 0 || c.marker != 0) drawDash(canvas, i, 40f * d, 176f * d)
             if (c.marker == 0) {
+                // Шанс осадков, % (верхняя строка пары).
                 textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-                canvas.drawText(if (c.prob != null) "${c.prob}%" else "—", x, 18f * d, textSmall)
+                canvas.drawText(if (c.prob != null) "${c.prob}%" else "—", x, 16f * d, textSmall)
+                // Количество осадков, мм (вторая строка пары, всегда).
+                textSmall.color = mmColor(c.mm)
+                canvas.drawText(mmText(c.mm), x, 28f * d, textSmall)
                 textTemp.color = 0xFFECEFF1.toInt()
                 canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
             } else {
@@ -337,23 +343,9 @@ class HourlyStripView @JvmOverloads constructor(
                 canvas.drawText(c.date, x, 136f * d, textSmall)
             }
             if (c.marker == 0) {
-                // БЛОК C: строка мм (показываем количество, когда оно есть).
-                val mm = c.mm
-                textSmall.color = if (mm != null && mm > 0.0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-                canvas.drawText(
-                    if (mm != null) "${mmLabel(mm)} мм" else "—",
-                    x, 152f * d, textSmall
-                )
-                // БЛОК C: строка ветра — стрелка-канвас + скорость.
-                val ws = c.windMs
-                if (ws != null) {
-                    drawWindArrow(canvas, x - 12f * d, 166f * d, c.windDir ?: 0, 5f * d)
-                    textSmall.color = 0xFFB0BEC5.toInt()
-                    canvas.drawText(ws.roundToInt().toString(), x + 6f * d, 170f * d, textSmall)
-                } else {
-                    textSmall.color = 0xFF78909C.toInt()
-                    canvas.drawText("—", x, 170f * d, textSmall)
-                }
+                // Ветер словами: откуда + скорость + единица.
+                textSmall.color = 0xFFB0BEC5.toInt()
+                canvas.drawText(windLabel(c.windDir, c.windMs), x, 170f * d, textSmall)
             }
         }
         if (animating) postInvalidateOnAnimation()
@@ -361,11 +353,11 @@ class HourlyStripView @JvmOverloads constructor(
 }
 
 /**
- * ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8 + БЛОК C: день / дата / иконка (живая, дрейфует) /
- * описание / кривые макс и мин / строка ветра буквой (С/ЮВ) /
- * мм ВМЕСТО процентов, когда мм > 0 (иначе проценты с каплей).
- * Высота 242dp (было 226): добавлена строка ветра; зазоры сохранены.
- * Ширина колонки: ровно 5 дней от края до края.
+ * ЕЖЕДНЕВНЫЙ ПРОГНОЗ WM8 + БЛОК C (единая система):
+ * день / дата / иконка (живой дрейф) / описание / кривые макс и мин /
+ * ветер словами «СВ 2 м/с» / шанс «%» с каплей / количество «мм».
+ * Три нижние строки ВСЕГДА в одном порядке во всех днях — никакой мешанины.
+ * Высота 242dp. Ширина колонки: ровно 5 дней от края до края.
  */
 class DailyStripView @JvmOverloads constructor(
     context: Context,
@@ -378,7 +370,6 @@ class DailyStripView @JvmOverloads constructor(
     private var cols: List<DailyColumn> = emptyList()
     private var ysMax = FloatArray(0)
     private var ysMin = FloatArray(0)
-    private val dropPath = Path()
     private var animating = false
 
     fun setAnimating(on: Boolean) {
@@ -440,46 +431,22 @@ class DailyStripView @JvmOverloads constructor(
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            // БЛОК C: строка ветра буквой (С/ЮВ…), направление ОТКУДА.
+            // Ветер словами: откуда + скорость + единица.
             textSmall.color = 0xFFB0BEC5.toInt()
-            canvas.drawText(
-                if (c.windDir != null) WeatherFormat.windDirection(context, c.windDir) else "—",
-                x, 208f * d, textSmall
-            )
-            // Нижняя строка: мм ВМЕСТО процентов, когда мм > 0; иначе % + капля.
-            val mm = c.mm
-            if (mm != null && mm > 0.0) {
-                textSmall.color = 0xFF4FC3F7.toInt()
-                val mmText = "${mmLabel(mm)} мм"
-                val textW = textSmall.measureText(mmText)
-                val dropX = x + textW / 2f + 8f * d
-                val dropY = 222f * d
-                val r = 4.6f * d
-                dropPath.reset()
-                dropPath.moveTo(dropX, dropY - r * 1.2f)
-                dropPath.cubicTo(dropX + r, dropY - r * 0.2f, dropX + r, dropY + r * 0.8f, dropX, dropY + r)
-                dropPath.cubicTo(dropX - r, dropY + r * 0.8f, dropX - r, dropY - r * 0.2f, dropX, dropY - r * 1.2f)
-                dropPath.close()
-                canvas.drawPath(dropPath, textSmall)
-                canvas.drawText(mmText, x, 226f * d, textSmall)
-            } else if (c.prob != null) {
-                textSmall.color = if (c.prob > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
+            canvas.drawText(windLabel(c.windDir, c.windMs), x, 208f * d, textSmall)
+            // Шанс осадков, % с каплей (всегда).
+            textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
+            if (c.prob != null) {
                 val probText = "${c.prob}%"
                 val textW = textSmall.measureText(probText)
-                val dropX = x + textW / 2f + 8f * d
-                val dropY = 222f * d
-                val r = 4.6f * d
-                dropPath.reset()
-                dropPath.moveTo(dropX, dropY - r * 1.2f)
-                dropPath.cubicTo(dropX + r, dropY - r * 0.2f, dropX + r, dropY + r * 0.8f, dropX, dropY + r)
-                dropPath.cubicTo(dropX - r, dropY + r * 0.8f, dropX - r, dropY - r * 0.2f, dropX, dropY - r * 1.2f)
-                dropPath.close()
-                canvas.drawPath(dropPath, textSmall)
-                canvas.drawText(probText, x, 226f * d, textSmall)
+                drawDrop(canvas, x + textW / 2f + 8f * d, 218f * d, 4.6f * d, textSmall)
+                canvas.drawText(probText, x, 222f * d, textSmall)
             } else {
-                textSmall.color = 0xFF78909C.toInt()
-                canvas.drawText("—", x, 226f * d, textSmall)
+                canvas.drawText("—", x, 222f * d, textSmall)
             }
+            // Количество осадков, мм (всегда, тем же порядком во всех днях).
+            textSmall.color = mmColor(c.mm)
+            canvas.drawText(mmText(c.mm), x, 236f * d, textSmall)
         }
         if (animating) postInvalidateOnAnimation()
     }
