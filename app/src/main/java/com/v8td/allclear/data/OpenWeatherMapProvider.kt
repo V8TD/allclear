@@ -7,11 +7,11 @@ import java.util.TimeZone
 /**
  * Провайдер OpenWeatherMap, бесплатное API 2.5 (ключ без карты).
  * /weather (текущая) + /forecast (5 дней, шаг 3 часа). One Call 3.0 НЕ используем.
- *
- * Исправлено в ревизии:
- * - Дни группируются по ЛОКАЛЬНОМУ времени города (city.timezone), не по UTC.
- * - Ледяной дождь (511) -> код 10.
- * - Пустой ключ сразу отсекается без сетевого запроса.
+ * Дни группируются по ЛОКАЛЬНОМУ времени города (city.timezone), не по UTC.
+ * Ледяной дождь (511) -> код 10.
+ * Пустой ключ сразу отсекается без сетевого запроса.
+ * БЛОК C: ветер/направление из wind 3-часовых блоков; мм = rain.3h + snow.3h;
+ * дневные агрегируются (максимум ветра, направление при максимуме, сумма мм).
  */
 class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider() {
 
@@ -26,14 +26,12 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
         if (apiKey.isBlank()) return null
         val la = roundCoord(lat)
         val lo = roundCoord(lon)
-
         val current = fetchJson(
             "$CURRENT_URL?lat=$la&lon=$lo&appid=$apiKey&units=metric&lang=ru"
         ) ?: return null
         val forecast = fetchJson(
             "$FORECAST_URL?lat=$la&lon=$lo&appid=$apiKey&units=metric&lang=ru&cnt=40"
         ) ?: return null
-
         return try {
             mergeResponses(current, forecast)
         } catch (e: Exception) {
@@ -41,23 +39,28 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
         }
     }
 
+    /** мм за 3-часовой блок: rain.3h + snow.3h; null если обоих нет. */
+    private fun blockMm(item: JSONObject): Double? {
+        val rain = item.optJSONObject("rain")?.optDouble("3h", Double.NaN)
+        val snow = item.optJSONObject("snow")?.optDouble("3h", Double.NaN)
+        val r = if (rain != null && !rain.isNaN()) rain else 0.0
+        val s = if (snow != null && !snow.isNaN()) snow else 0.0
+        return if (rain == null && snow == null) null else r + s
+    }
+
     private fun mergeResponses(current: JSONObject, forecast: JSONObject): WeatherData {
         val main = current.getJSONObject("main")
         val wind = current.getJSONObject("wind")
         val weatherArr = current.getJSONArray("weather")
         val sys = current.getJSONObject("sys")
-
         val owmId = if (weatherArr.length() > 0)
             weatherArr.getJSONObject(0).getInt("id") else 800
         val description = if (weatherArr.length() > 0)
             weatherArr.getJSONObject(0).getString("description") else "Нет данных"
-
         // Смещение часового пояса города (секунды) — из ответа forecast
         val tzOffsetSec = forecast.optJSONObject("city")?.optInt("timezone", 0) ?: 0
         val tzOffsetMs = tzOffsetSec * 1000L
-
         val list = forecast.getJSONArray("list")
-
         // Почасовой (шаг 3ч): первые 8 записей = сутки вперёд
         val hourlyList = mutableListOf<HourlyForecast>()
         for (i in 0 until minOf(list.length(), 8)) {
@@ -66,47 +69,66 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
             val w = item.getJSONArray("weather")
             val itemId = if (w.length() > 0) w.getJSONObject(0).getInt("id") else 800
             val icon = if (w.length() > 0) w.getJSONObject(0).optString("icon", "01d") else "01d"
+            val itemWind = item.optJSONObject("wind")
             hourlyList.add(
                 HourlyForecast(
                     time = item.getLong("dt") * 1000L,
                     temp = itemMain.getDouble("temp"),
                     conditionCode = owmIdToYahoo(itemId, icon.endsWith("d")),
                     precipProb = (item.optDouble("pop", 0.0) * 100).toInt(),
-                    isDay = icon.endsWith("d")
+                    isDay = icon.endsWith("d"),
+                    windSpeed = itemWind?.optDoubleOrNull("speed"),
+                    windDirection = itemWind?.optInt("deg", -1)?.let {
+                        if (it < 0) null else it
+                    },
+                    precipMm = blockMm(item)
                 )
             )
         }
-
         // Дневной прогноз: группировка по локальной дате города
         data class DayAgg(
             var min: Double = Double.MAX_VALUE,
             var max: Double = -Double.MAX_VALUE,
             val ids: MutableList<Pair<Int, Boolean>> = mutableListOf(),
-            var maxPop: Double = 0.0
+            var maxPop: Double = 0.0,
+            var windMax: Double = -1.0,
+            var windDirAtMax: Int? = null,
+            var mmSum: Double = 0.0,
+            var mmHad: Boolean = false
         )
-
         val dayMap = linkedMapOf<Long, DayAgg>()
         for (i in 0 until list.length()) {
             val item = list.getJSONObject(i)
             val dtMs = item.getLong("dt") * 1000L
             val dayStart = localDayStart(dtMs, tzOffsetMs)
             val agg = dayMap.getOrPut(dayStart) { DayAgg() }
-
             val itemMain = item.getJSONObject("main")
             // temp_min/temp_max в 3-часовых блоках точнее, чем temp
             val tMin = itemMain.optDouble("temp_min", itemMain.getDouble("temp"))
             val tMax = itemMain.optDouble("temp_max", itemMain.getDouble("temp"))
             agg.min = minOf(agg.min, tMin)
             agg.max = maxOf(agg.max, tMax)
-
             val w = item.getJSONArray("weather")
             if (w.length() > 0) {
                 val icon = w.getJSONObject(0).optString("icon", "01d")
                 agg.ids.add(Pair(w.getJSONObject(0).getInt("id"), icon.endsWith("d")))
             }
             agg.maxPop = maxOf(agg.maxPop, item.optDouble("pop", 0.0))
+            // БЛОК C: дневной ветер/мм.
+            val itemWind = item.optJSONObject("wind")
+            val ws = itemWind?.optDouble("speed", Double.NaN)
+            if (ws != null && !ws.isNaN() && ws > agg.windMax) {
+                agg.windMax = ws
+                agg.windDirAtMax = itemWind.optInt("deg", -1).let {
+                    if (it < 0) null else it
+                }
+            }
+            val mm = blockMm(item)
+            if (mm != null) {
+                agg.mmSum += mm
+                agg.mmHad = true
+            }
         }
-
         val dailyList = dayMap.entries.take(6).mapNotNull { (dayStart, agg) ->
             if (agg.min == Double.MAX_VALUE) return@mapNotNull null
             // Доминирующий дневной код: предпочитаем дневные записи, иначе любые
@@ -119,10 +141,12 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
                 tempMin = agg.min,
                 tempMax = agg.max,
                 conditionCode = owmIdToYahoo(dominantId, true),
-                precipProb = (agg.maxPop * 100).toInt()
+                precipProb = (agg.maxPop * 100).toInt(),
+                windSpeed = if (agg.windMax >= 0.0) agg.windMax else null,
+                windDirection = agg.windDirAtMax,
+                precipMm = if (agg.mmHad) agg.mmSum else null
             )
         }
-
         return WeatherData(
             temperature = main.getDouble("temp"),
             feelsLike = main.optDouble("feels_like", main.getDouble("temp")),
