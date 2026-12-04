@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ДВА СЛОЯ + КРЮКИ.
-     Слой 1: headerBlock — живая сцена, закреплена фоном вверху; мини-строка внутри.
+     Слой 1: headerBlock — живая сцена, закреплена фоном; мини-строка внутри.
      Слой 2: scrollContent (DeckScrollView) — прозрачная прокрутка колоды cardsDeck;
-             в покое пропускает касания верхней прозрачной зоны к мини-плашкам;
-             прозрачный спейсер cardsSpacer высотой с шапку = «крюки».
-     Слой 3 (служебный): sceneTouchZone — зона толчка сцены, высота = верх мини-строки.
-     Мини-строка: ЧЕТЫРЕ МАТОВЫЕ СКРУГЛЁННЫЕ плашки; УДЕРЖАНИЕ = выбор показателя.
+             в покое пропускает касания верхней зоны к мини-плашкам;
+             спейсер cardsSpacer высотой с шапку = «крюки».
+     Слой 3: sceneTouchZone — зона толчка сцены, высота = верх мини-строки.
+     Мини-строка: 4 матовые скруглённые плашки; УДЕРЖАНИЕ = выбор показателя.
      УМНАЯ ШАПКА: высота растёт под фактический текст+мини-строку при любом шрифте.
-     ЛЕНТЫ: единая система обозначений + легенда под заголовком каждой карточки. -->
+     ЛЕНТЫ: наполнение почасовой как в WM8 (% зонтик / столбик / мм капля /
+     м/с флюгер / кривая / иконка / время / дата); ежедневная чистая WM8 + % капля.
+     Легенды-простыни убраны: значки объясняют смысл сами. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pageRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#FF1A222C">
 
-    <!-- Слой 1: сцена. Высота = max(320dp + строка состояния, текст+мини-строка). -->
     <FrameLayout
         android:id="@+id/headerBlock"
         android:layout_width="match_parent"
@@ -86,7 +87,6 @@
                 android:textAppearance="@style/TextAppearance.AllClear.Caption" />
         </LinearLayout>
 
-        <!-- Мини-строка: 4 матовые скруглённые плашки. Удержание = выбор показателя. -->
         <LinearLayout
             android:id="@+id/miniRow"
             android:layout_width="match_parent"
@@ -250,8 +250,6 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Слой 2: плашки. Прозрачная прокрутка поверх сцены; в покое пропускает
-         касания верхней зоны к мини-плашкам (DeckScrollView). -->
     <com.v8td.allclear.ui.DeckScrollView
         android:id="@+id/scrollContent"
         android:layout_width="match_parent"
@@ -267,13 +265,12 @@
             android:orientation="vertical"
             android:paddingBottom="36dp">
 
-            <!-- Крюки: прозрачный спейсер высотой с шапку (из кода). -->
             <View
                 android:id="@+id/cardsSpacer"
                 android:layout_width="match_parent"
                 android:layout_height="320dp" />
 
-            <!-- Карточка: почасовой прогноз. Заголовок + стрелка + легенда. -->
+            <!-- Карточка: почасовой прогноз (наполнение WM8). -->
             <LinearLayout
                 android:id="@+id/cardHourly"
                 android:layout_width="match_parent"
@@ -307,18 +304,6 @@
                         android:layout_marginStart="6dp" />
                 </LinearLayout>
 
-                <!-- Легенда обозначений: объясняет % / мм / ветер один раз. -->
-                <TextView
-                    android:id="@+id/hourlyLegend"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginEnd="12dp"
-                    android:text="@string/legend_strip"
-                    android:textColor="#FF78909C"
-                    android:textSize="9sp" />
-
                 <HorizontalScrollView
                     android:id="@+id/hourlyScroll"
                     android:layout_width="match_parent"
@@ -335,7 +320,7 @@
                 </HorizontalScrollView>
             </LinearLayout>
 
-            <!-- Карточка: ежедневный прогноз. Ровно 5 колонок + легенда. -->
+            <!-- Карточка: ежедневный прогноз (чистый WM8 + % капля). -->
             <LinearLayout
                 android:id="@+id/cardDaily"
                 android:layout_width="match_parent"
@@ -369,18 +354,6 @@
                         android:layout_marginStart="6dp" />
                 </LinearLayout>
 
-                <!-- Легенда обозначений: объясняет % / мм / ветер один раз. -->
-                <TextView
-                    android:id="@+id/dailyLegend"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginEnd="12dp"
-                    android:text="@string/legend_strip"
-                    android:textColor="#FF78909C"
-                    android:textSize="9sp" />
-
                 <HorizontalScrollView
                     android:id="@+id/dailyScroll"
                     android:layout_width="match_parent"
@@ -397,7 +370,6 @@
                 </HorizontalScrollView>
             </LinearLayout>
 
-            <!-- Карточка: подробности -->
             <LinearLayout
                 android:id="@+id/cardDetails"
                 android:layout_width="match_parent"
@@ -424,7 +396,6 @@
                     android:overScrollMode="never" />
             </LinearLayout>
 
-            <!-- Карточка: астрономия -->
             <LinearLayout
                 android:id="@+id/cardAstronomy"
                 android:layout_width="match_parent"
@@ -506,7 +477,6 @@
                     android:layout_marginTop="10dp" />
             </LinearLayout>
 
-            <!-- Подпись актуальности -->
             <TextView
                 android:id="@+id/textAsOf"
                 android:layout_width="match_parent"
@@ -517,7 +487,6 @@
         </LinearLayout>
     </com.v8td.allclear.ui.DeckScrollView>
 
-    <!-- Служебная зона толчка сцены. Высота = верх мини-строки (из кода). -->
     <View
         android:id="@+id/sceneTouchZone"
         android:layout_width="match_parent"
