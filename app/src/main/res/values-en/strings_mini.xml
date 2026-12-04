@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Configurable mini-row strings (separate file, strings.xml untouched). -->
+<!-- Configurable mini-row strings and strip legend (separate file). -->
 <resources>
     <string name="mini_uv">UV index</string>
     <string name="mini_visibility">Visibility</string>
     <string name="mini_dew">Dew point</string>
     <string name="mini_precip">Precipitation</string>
     <string name="mini_choose">Tile indicator</string>
+    <string name="legend_strip">% — precipitation chance · mm — amount expected · wind — where it blows from</string>
 </resources>
