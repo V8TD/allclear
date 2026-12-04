@@ -114,12 +114,12 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
                 agg.ids.add(Pair(w.getJSONObject(0).getInt("id"), icon.endsWith("d")))
             }
             agg.maxPop = maxOf(agg.maxPop, item.optDouble("pop", 0.0))
-            // БЛОК C: дневной ветер/мм.
+            // БЛОК C: дневной ветер/мм (безопасные вызовы по nullable-объекту).
             val itemWind = item.optJSONObject("wind")
             val ws = itemWind?.optDouble("speed", Double.NaN)
             if (ws != null && !ws.isNaN() && ws > agg.windMax) {
                 agg.windMax = ws
-                agg.windDirAtMax = itemWind.optInt("deg", -1).let {
+                agg.windDirAtMax = itemWind?.optInt("deg", -1)?.let {
                     if (it < 0) null else it
                 }
             }
