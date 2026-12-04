@@ -12,8 +12,9 @@ import java.util.TimeZone
  * В фоне (WorkManager) репозиторий подменяет его на Open-Meteo.
  * Координаты — максимум 4 знака после запятой (иначе 403).
  * Атрибуция: CC BY 4.0.
- *
  * Ежедневный прогноз — все дни, которые отдаёт API (обычно ~10), без обрезки.
+ * БЛОК C: ветер/направление из instant.details, мм из precipitation_amount;
+ * дневные агрегируются (максимум ветра, направление при максимуме, сумма мм).
  */
 class MetNorwayProvider : BaseWeatherProvider() {
 
@@ -40,7 +41,6 @@ class MetNorwayProvider : BaseWeatherProvider() {
         val properties = json.getJSONObject("properties")
         val timeseries = properties.getJSONArray("timeseries")
         if (timeseries.length() == 0) return null
-
         val currentEntry = timeseries.getJSONObject(0)
         val currentData = currentEntry.getJSONObject("data")
         val details = currentData.getJSONObject("instant").getJSONObject("details")
@@ -63,7 +63,6 @@ class MetNorwayProvider : BaseWeatherProvider() {
             currentData.optJSONObject("next_6_hours")
                 ?.optJSONObject("summary")?.optString("symbol_code", "") ?: ""
         }
-
         // Почасовой прогноз: 24 записи с текущего часа включительно
         val hourlyList = mutableListOf<HourlyForecast>()
         for (i in 0 until timeseries.length()) {
@@ -90,29 +89,52 @@ class MetNorwayProvider : BaseWeatherProvider() {
                         amount > 0.0 -> 100
                         else -> 0
                     },
-                    isDay = sym.contains("_day") || (!sym.contains("_night"))
+                    isDay = sym.contains("_day") || (!sym.contains("_night")),
+                    windSpeed = d.optDoubleOrNull("wind_speed"),
+                    windDirection = d.optDouble("wind_from_direction", Double.NaN).let {
+                        if (it.isNaN()) null else it.toInt()
+                    },
+                    precipMm = if (amount >= 0.0) amount else null
                 )
             )
         }
-
         // Дневной прогноз: мин/макс из 6-часовых блоков + добор мгновенными
         data class DayAgg(
             var min: Double = Double.MAX_VALUE,
             var max: Double = -Double.MAX_VALUE,
             val codes: MutableList<Int> = mutableListOf(),
-            var hadBlock: Boolean = false
+            var hadBlock: Boolean = false,
+            var windMax: Double = -1.0,
+            var windDirAtMax: Int? = null,
+            var mmSum: Double = 0.0,
+            var mmHad: Boolean = false
         )
-
         val dayMap = linkedMapOf<String, DayAgg>()
         for (i in 0 until timeseries.length()) {
             val entry = timeseries.getJSONObject(i)
             val dateStr = entry.getString("time").substring(0, 10)
             val agg = dayMap.getOrPut(dateStr) { DayAgg() }
             val data = entry.getJSONObject("data")
-            val temp = data.getJSONObject("instant")
-                .getJSONObject("details").getDouble("air_temperature")
+            val inst = data.getJSONObject("instant").getJSONObject("details")
+            val temp = inst.getDouble("air_temperature")
             agg.min = minOf(agg.min, temp)
             agg.max = maxOf(agg.max, temp)
+            // БЛОК C: дневной ветер = максимум, направление — при максимуме.
+            val ws = inst.optDouble("wind_speed", Double.NaN)
+            if (!ws.isNaN() && ws > agg.windMax) {
+                agg.windMax = ws
+                agg.windDirAtMax = inst.optDouble("wind_from_direction", Double.NaN).let {
+                    if (it.isNaN()) null else it.toInt()
+                }
+            }
+            // БЛОК C: сумма мм по часовым блокам (каждый час считается один раз).
+            val n1 = data.optJSONObject("next_1_hours")
+            val amount = n1?.optJSONObject("details")
+                ?.optDouble("precipitation_amount", -1.0) ?: -1.0
+            if (amount >= 0.0) {
+                agg.mmSum += amount
+                agg.mmHad = true
+            }
             val n6 = data.optJSONObject("next_6_hours")
             val n6details = n6?.optJSONObject("details")
             if (n6details != null) {
@@ -126,7 +148,6 @@ class MetNorwayProvider : BaseWeatherProvider() {
                     ?.optJSONObject("summary")?.optString("symbol_code", "") ?: ""
             if (sym.isNotEmpty()) agg.codes.add(metSymbolToYahoo(sym))
         }
-
         val dailyList = dayMap.entries.take(MAX_DAILY_DAYS).mapNotNull { (dateStr, agg) ->
             if (agg.min == Double.MAX_VALUE) return@mapNotNull null
             val dominant = agg.codes.groupingBy { it }.eachCount()
@@ -136,10 +157,12 @@ class MetNorwayProvider : BaseWeatherProvider() {
                 tempMin = agg.min,
                 tempMax = agg.max,
                 conditionCode = dominant,
-                precipProb = -1  // вероятности MET не даёт
+                precipProb = -1,  // вероятности MET не даёт
+                windSpeed = if (agg.windMax >= 0.0) agg.windMax else null,
+                windDirection = agg.windDirAtMax,
+                precipMm = if (agg.mmHad) agg.mmSum else null
             )
         }
-
         return WeatherData(
             temperature = temperature,
             feelsLike = feelsLike,
