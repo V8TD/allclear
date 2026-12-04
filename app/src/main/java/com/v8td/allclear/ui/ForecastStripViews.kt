@@ -188,14 +188,16 @@ open class StripView @JvmOverloads constructor(
     protected fun mmColor(mm: Double?): Int =
         if (mm != null && mm > 0.0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
 
-    /** Осадки/гроза: таким иконкам нужна компенсация размера облака. */
+        /** Осадки/гроза: таким иконкам нужна компенсация размера облака. */
     protected fun isPrecipCode(code: Int): Boolean = when (code) {
-        in 0..4, 35, 37, 38, 39, 45, 47 -> true   // гроза
-        in 5..12, 17, 18, 40 -> true              // дождь/морось/ледяной
-        in 13..16, 41..43, 46 -> true             // снег/крупа
+        in 0..4 -> true
+        35, 37, 38, 39, 45, 47 -> true            // гроза
+        in 5..12 -> true
+        17, 18, 40 -> true                        // дождь/морось/ледяной
+        in 13..16 -> true
+        41, 42, 43, 46 -> true                    // снег/крупа
         else -> false
     }
-
     protected fun iconSize(base: Float, code: Int): Float =
         if (isPrecipCode(code)) base * PRECIP_ICON_BOOST else base
 
