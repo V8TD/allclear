@@ -5,25 +5,28 @@
     android:viewportHeight="24">
     <!-- горизонт -->
     <path
-        android:pathData="M3,18L21,18"
+        android:pathData="M3,14h18"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
-    <!-- половинка солнца над горизонтом -->
+    <!-- половинка солнца -->
     <path
-        android:pathData="M7,18a5,5 0 0 1 10,0Z"
-        android:fillColor="#FFFFFFFF" />
+        android:pathData="M8,14a4,4 0 0 1 8,0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
     <!-- лучи -->
     <path
-        android:pathData="M7.4,13.4L6.3,12.3M16.6,13.4L17.7,12.3"
+        android:pathData="M12,6v2M5.8,7.8l1.4,1.4M18.2,7.8l-1.4,1.4"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
-    <!-- стрелка вниз (закат) -->
+    <!-- стрелка вниз -->
     <path
-        android:pathData="M9,4L12,7L15,4"
+        android:pathData="M12,17v4M9.5,18.5L12,21l2.5,-2.5"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
