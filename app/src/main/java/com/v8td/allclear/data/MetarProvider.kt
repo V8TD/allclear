@@ -8,6 +8,7 @@ import kotlin.math.pow
  * Провайдер AviationWeather METAR — только ТЕКУЩАЯ погода, без прогноза.
  * Ответ API — JSON-массив (не объект!). Лимит 100 запросов/мин.
  * Поиск ближайшей станции: /api/data/stationinfo?bbox=... (координаты — 3 знака).
+ * ПЛИТКИ +5: высота станции из stationinfo (поле elev, метры).
  */
 class MetarProvider : BaseWeatherProvider() {
 
@@ -27,7 +28,8 @@ class MetarProvider : BaseWeatherProvider() {
         val arr = fetchJsonArray(url, mapOf("User-Agent" to UA)) ?: return null
         if (arr.length() == 0) return null
         return try {
-            parseMetar(arr.getJSONObject(0))
+            val data = parseMetar(arr.getJSONObject(0))
+            data.copy(elevationMeters = fetchStationElevation(code))
         } catch (e: Exception) {
             null
         }
@@ -37,6 +39,20 @@ class MetarProvider : BaseWeatherProvider() {
     override suspend fun getWeather(lat: Double, lon: Double): WeatherData? {
         val icao = findNearestStation(lat, lon) ?: return null
         return getWeatherByIcao(icao)
+    }
+
+    /** ПЛИТКИ +5: высота станции (метры). Один дополнительный запрос, лимит не нарушаем. */
+    private suspend fun fetchStationElevation(icao: String): Double? {
+        val arr = fetchJsonArray(
+            "$STATION_URL?ids=$icao&format=json",
+            mapOf("User-Agent" to UA)
+        ) ?: return null
+        if (arr.length() == 0) return null
+        return try {
+            arr.getJSONObject(0).optDoubleOrNull("elev")
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /**
@@ -51,11 +67,9 @@ class MetarProvider : BaseWeatherProvider() {
             val lonDelta = radiusDeg / kotlin.math.max(0.2, kotlin.math.cos(Math.toRadians(lat)))
             val lon0 = fmt3(lon - lonDelta)
             val lon1 = fmt3(lon + lonDelta)
-
             val url = "$STATION_URL?bbox=$lat0,$lon0,$lat1,$lon1&format=json"
             val arr = fetchJsonArray(url, mapOf("User-Agent" to UA)) ?: continue
             if (arr.length() == 0) continue
-
             var bestIcao: String? = null
             var bestDist = Double.MAX_VALUE
             for (i in 0 until arr.length()) {
@@ -88,7 +102,6 @@ class MetarProvider : BaseWeatherProvider() {
     private fun parseMetar(m: JSONObject): WeatherData {
         val temp = m.optDoubleOrNull("temp") ?: throw IllegalStateException("no temp")
         val dewp = m.optDoubleOrNull("dewp")
-
         // Ветер: узлы -> м/с. wdir может быть числом, строкой "VRB" или null.
         val wspdKnots = m.optDoubleOrNull("wspd") ?: 0.0
         val windSpeed = wspdKnots * 0.514444
@@ -98,26 +111,20 @@ class MetarProvider : BaseWeatherProvider() {
             is Number -> v.toInt()
             else -> 0 // "VRB" (переменный) или нет данных
         }
-
         // Видимость: мили, бывает строка "6+" -> км
         val visibility = m.optDoubleOrNull("visib")?.times(1.60934)
-
         // Давление: altim УЖЕ в гПа. Если есть slp (уровень моря) — предпочитаем его.
         val pressure = m.optDoubleOrNull("slp") ?: m.optDoubleOrNull("altim") ?: 0.0
-
         val wxString = m.optString("wxString", "")
         val fltCat = m.optString("fltCat", "")
         val clouds = m.optJSONArray("clouds")
-
         // Влажность из температуры и точки росы (формула Магнуса)
         val humidity = if (dewp != null) {
             val rh = 100.0 * exp((17.625 * dewp) / (243.04 + dewp)) /
                 exp((17.625 * temp) / (243.04 + temp))
             rh.toInt().coerceIn(0, 100)
         } else -1
-
         val feelsLike = windChill(temp, windSpeed)
-
         return WeatherData(
             temperature = temp,
             feelsLike = feelsLike,
@@ -152,7 +159,10 @@ class MetarProvider : BaseWeatherProvider() {
         if (clouds == null || clouds.length() == 0) return ""
         var best = ""
         var bestRank = -1
-        val rank = mapOf("CLR" to 0, "CAVOK" to 0, "FEW" to 1, "SCT" to 2, "BKN" to 3, "OVC" to 4, "OVX" to 4)
+        val rank = mapOf(
+            "CLR" to 0, "CAVOK" to 0, "FEW" to 1, "SCT" to 2,
+            "BKN" to 3, "OVC" to 4, "OVX" to 4
+        )
         for (i in 0 until clouds.length()) {
             val cover = clouds.getJSONObject(i).optString("cover", "")
             val r = rank[cover] ?: -1
