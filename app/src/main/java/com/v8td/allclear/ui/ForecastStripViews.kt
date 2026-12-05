@@ -125,7 +125,7 @@ open class StripView @JvmOverloads constructor(
         markerStrokePaint.style = Paint.Style.STROKE
         markerStrokePaint.strokeWidth = 2f * d
         markerStrokePaint.strokeCap = Paint.Cap.ROUND
-        markerStrokePaint.strokeJoin = Paint.Cap.ROUND
+        markerStrokePaint.strokeJoin = Paint.Join.ROUND
         markerStrokePaint.color = 0xFFFFE082.toInt()
         glyphPaint.style = Paint.Style.STROKE
         glyphPaint.strokeWidth = 1.4f * d
