@@ -5,13 +5,9 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * Провайдер OpenWeatherMap, бесплатное API 2.5 (ключ без карты).
- * /weather (текущая) + /forecast (5 дней, шаг 3 часа). One Call 3.0 НЕ используем.
- * Дни группируются по ЛОКАЛЬНОМУ времени города (city.timezone), не по UTC.
- * Ледяной дождь (511) -> код 10.
- * Пустой ключ сразу отсекается без сетевого запроса.
- * БЛОК C: ветер/направление из wind 3-часовых блоков; мм = rain.3h + snow.3h;
- * дневные агрегируются (максимум ветра, направление при максимуме, сумма мм).
+ * OWM 2.5 (weather + forecast cnt=40). One Call 3.0 НЕ используем.
+ * БЛОК C: ветер/направление из wind 3-часовых; мм = rain.3h + snow.3h;
+ * дневные агрегируются.
  */
 class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider() {
 
@@ -32,14 +28,9 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
         val forecast = fetchJson(
             "$FORECAST_URL?lat=$la&lon=$lo&appid=$apiKey&units=metric&lang=ru&cnt=40"
         ) ?: return null
-        return try {
-            mergeResponses(current, forecast)
-        } catch (e: Exception) {
-            null
-        }
+        return try { mergeResponses(current, forecast) } catch (e: Exception) { null }
     }
 
-    /** мм за 3-часовой блок: rain.3h + snow.3h; null если обоих нет. */
     private fun blockMm(item: JSONObject): Double? {
         val rain = item.optJSONObject("rain")?.optDouble("3h", Double.NaN)
         val snow = item.optJSONObject("snow")?.optDouble("3h", Double.NaN)
@@ -53,15 +44,12 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
         val wind = current.getJSONObject("wind")
         val weatherArr = current.getJSONArray("weather")
         val sys = current.getJSONObject("sys")
-        val owmId = if (weatherArr.length() > 0)
-            weatherArr.getJSONObject(0).getInt("id") else 800
+        val owmId = if (weatherArr.length() > 0) weatherArr.getJSONObject(0).getInt("id") else 800
         val description = if (weatherArr.length() > 0)
             weatherArr.getJSONObject(0).getString("description") else "Нет данных"
-        // Смещение часового пояса города (секунды) — из ответа forecast
         val tzOffsetSec = forecast.optJSONObject("city")?.optInt("timezone", 0) ?: 0
         val tzOffsetMs = tzOffsetSec * 1000L
         val list = forecast.getJSONArray("list")
-        // Почасовой (шаг 3ч): первые 8 записей = сутки вперёд
         val hourlyList = mutableListOf<HourlyForecast>()
         for (i in 0 until minOf(list.length(), 8)) {
             val item = list.getJSONObject(i)
@@ -85,7 +73,6 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
                 )
             )
         }
-        // Дневной прогноз: группировка по локальной дате города
         data class DayAgg(
             var min: Double = Double.MAX_VALUE,
             var max: Double = -Double.MAX_VALUE,
@@ -103,7 +90,6 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
             val dayStart = localDayStart(dtMs, tzOffsetMs)
             val agg = dayMap.getOrPut(dayStart) { DayAgg() }
             val itemMain = item.getJSONObject("main")
-            // temp_min/temp_max в 3-часовых блоках точнее, чем temp
             val tMin = itemMain.optDouble("temp_min", itemMain.getDouble("temp"))
             val tMax = itemMain.optDouble("temp_max", itemMain.getDouble("temp"))
             agg.min = minOf(agg.min, tMin)
@@ -114,7 +100,6 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
                 agg.ids.add(Pair(w.getJSONObject(0).getInt("id"), icon.endsWith("d")))
             }
             agg.maxPop = maxOf(agg.maxPop, item.optDouble("pop", 0.0))
-            // БЛОК C: дневной ветер/мм (безопасные вызовы по nullable-объекту).
             val itemWind = item.optJSONObject("wind")
             val ws = itemWind?.optDouble("speed", Double.NaN)
             if (ws != null && !ws.isNaN() && ws > agg.windMax) {
@@ -124,14 +109,10 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
                 }
             }
             val mm = blockMm(item)
-            if (mm != null) {
-                agg.mmSum += mm
-                agg.mmHad = true
-            }
+            if (mm != null) { agg.mmSum += mm; agg.mmHad = true }
         }
         val dailyList = dayMap.entries.take(6).mapNotNull { (dayStart, agg) ->
             if (agg.min == Double.MAX_VALUE) return@mapNotNull null
-            // Доминирующий дневной код: предпочитаем дневные записи, иначе любые
             val dayIds = agg.ids.filter { it.second }.map { it.first }
                 .ifEmpty { agg.ids.map { it.first } }
             val dominantId = dayIds.groupingBy { it }.eachCount()
@@ -158,10 +139,10 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
             windDirection = wind.optInt("deg", 0),
             pressure = main.optDouble("pressure", 0.0),
             visibility = current.optDoubleOrNull("visibility")?.div(1000.0),
-            uvIndex = null, // в бесплатном 2.5 нет УФ
+            uvIndex = null,
             precipitationProb = if (list.length() > 0)
                 (list.getJSONObject(0).optDouble("pop", 0.0) * 100).toInt() else null,
-            dewPoint = null, // в 2.5 нет точки росы
+            dewPoint = null,
             sunrise = sys.optLong("sunrise", 0L) * 1000L,
             sunset = sys.optLong("sunset", 0L) * 1000L,
             observationTime = current.optLong("dt", 0L) * 1000L,
@@ -170,7 +151,6 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
         )
     }
 
-    /** Начало локального дня (Unix ms) для момента dtMs при смещении tzOffsetMs. */
     private fun localDayStart(dtMs: Long, tzOffsetMs: Long): Long {
         val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
         cal.timeInMillis = dtMs + tzOffsetMs
@@ -181,11 +161,10 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
         return cal.timeInMillis - tzOffsetMs
     }
 
-    /** OWM condition ID -> Yahoo/Chronus. */
     private fun owmIdToYahoo(id: Int, isDay: Boolean): Int = when {
         id in 200..299 -> 4
         id in 300..399 -> 9
-        id == 511 -> 10               // ледяной дождь (было ошибочно 8)
+        id == 511 -> 10
         id in 500..504 -> 12
         id in 520..531 -> 11
         id == 611 || id == 612 || id == 613 -> 18
