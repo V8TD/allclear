@@ -51,13 +51,12 @@ data class DailyColumn(
 
 /**
  * База лент WM8, «воздушная», масштаб +10%.
- * БЛОК C: блок данных (% зонтик / столбик мм / мм капля / м/с флюгер) теперь
- * рисуется ВО ВСЕХ колонках, ВКЛЮЧАЯ восход/закат (значения у маркеров —
- *.interpolate из соседних часов, см. адаптер).
- * Температура у маркеров вынесена ПОД кривую, чтобы НЕ налезать на
- * солнце-маркер (который остаётся НАД кривой).
- * Иконки осадков/грозы补偿 размера (PRECIP_ICON_BOOST); выравнивание ночных
- * иконок — отдельным шагом после получения векторов.
+ * ВАРИАНТ А: значок восхода/заката сидит НА разделительной линии (компактный,
+ * светлый и жирный), температура маркера — НАД кривой, как у всех часов
+ * (ровная линия температур по всей ленте).
+ * Блок данных (% зонтик / столбик мм / мм капля / м/с флюгер) — во ВСЕХ колонках.
+ * Иконки выровнены по визуальному размеру правкой векторов → рисуем ВСЕ одним
+ * размером, без коэффициентов-костылей.
  */
 open class StripView @JvmOverloads constructor(
     context: Context,
@@ -66,7 +65,6 @@ open class StripView @JvmOverloads constructor(
 
     companion object {
         private const val SCALE = 1.1f
-        private const val PRECIP_ICON_BOOST = 1.15f
     }
 
     protected val d = resources.displayMetrics.density * SCALE
@@ -83,6 +81,7 @@ open class StripView @JvmOverloads constructor(
     protected val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val markerStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val barOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val barFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -120,8 +119,14 @@ open class StripView @JvmOverloads constructor(
         dividerPaint.style = Paint.Style.STROKE
         dividerPaint.strokeWidth = 1f * d
         dividerPaint.color = 0x33FFFFFF
+        // Восход/закат: светлее и жирнее, чтобы читались явно.
         markerPaint.style = Paint.Style.FILL
-        markerPaint.color = 0xFFFFC107.toInt()
+        markerPaint.color = 0xFFFFE082.toInt()
+        markerStrokePaint.style = Paint.Style.STROKE
+        markerStrokePaint.strokeWidth = 2f * d
+        markerStrokePaint.strokeCap = Paint.Cap.ROUND
+        markerStrokePaint.strokeJoin = Paint.Cap.ROUND
+        markerStrokePaint.color = 0xFFFFE082.toInt()
         glyphPaint.style = Paint.Style.STROKE
         glyphPaint.strokeWidth = 1.4f * d
         glyphPaint.strokeCap = Paint.Cap.ROUND
@@ -173,20 +178,6 @@ open class StripView @JvmOverloads constructor(
 
     protected fun mmColor(mm: Double?): Int =
         if (mm != null && mm > 0.0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-
-    /** Осадки/гроза:补偿 размера облака. Диапазоны и числа — РАЗНЫМИ ветками. */
-    protected fun isPrecipCode(code: Int): Boolean = when (code) {
-        in 0..4 -> true
-        35, 37, 38, 39, 45, 47 -> true
-        in 5..12 -> true
-        17, 18, 40 -> true
-        in 13..16 -> true
-        41, 42, 43, 46 -> true
-        else -> false
-    }
-
-    protected fun iconSize(base: Float, code: Int): Float =
-        if (isPrecipCode(code)) base * PRECIP_ICON_BOOST else base
 
     protected fun fit(text: String, maxW: Float, p: Paint): String {
         if (p.measureText(text) <= maxW) return text
@@ -299,27 +290,30 @@ open class StripView @JvmOverloads constructor(
         canvas.drawLine(x, fromY, x, toY, dashPaint)
     }
 
+    /**
+     * Компактный маркер восхода/заката, сидит НА разделительной линии.
+     * Светлый и жирный (markerStrokePaint), чтобы читался явно.
+     */
     protected fun drawSunMarker(canvas: Canvas, i: Int, y: Float, rise: Boolean) {
         val x = cx(i)
-        val r = 5f * d
+        val r = 3.5f * d
         markerRect.set(x - r, y - r, x + r, y + r)
         canvas.drawArc(markerRect, 180f, 180f, true, markerPaint)
-        canvas.drawLine(x - r - 3f * d, y, x - r - 1f * d, y, markerPaint)
-        canvas.drawLine(x + r + 1f * d, y, x + r + 3f * d, y, markerPaint)
-        canvas.drawLine(x, y - r - 3f * d, x, y - r - 1f * d, markerPaint)
-        val ay = y - r - 6f * d
-        val tip = if (rise) ay - 5f * d else ay + 5f * d
-        canvas.drawLine(x, ay, x, tip, markerPaint)
-        canvas.drawLine(x, tip, x - 2.5f * d, tip + (if (rise) 2.5f * d else -2.5f * d), markerPaint)
-        canvas.drawLine(x, tip, x + 2.5f * d, tip + (if (rise) 2.5f * d else -2.5f * d), markerPaint)
+        canvas.drawLine(x - r - 2.5f * d, y, x - r - 0.5f * d, y, markerStrokePaint)
+        canvas.drawLine(x + r + 0.5f * d, y, x + r + 2.5f * d, y, markerStrokePaint)
+        canvas.drawLine(x, y - r - 2.5f * d, x, y - r - 0.5f * d, markerStrokePaint)
+        val ay = y - r - 4f * d
+        val tip = if (rise) ay - 4f * d else ay + 4f * d
+        canvas.drawLine(x, ay, x, tip, markerStrokePaint)
+        canvas.drawLine(x, tip, x - 2.5f * d, tip + (if (rise) 3f * d else -3f * d), markerStrokePaint)
+        canvas.drawLine(x, tip, x + 2.5f * d, tip + (if (rise) 3f * d else -3f * d), markerStrokePaint)
     }
 }
 
 /**
- * ПОЧАСОВОЙ: блок данных ВО ВСЕХ колонках (в т.ч. маркеры) → линия →
- * просторная кривая → иконка в каждой колонке → время → дата.
- * У маркеров температура ПОД кривой (не налезает на солнце-маркер НАД кривой).
- * Высота 214dp (×1.1).
+ * ПОЧАСОВОЙ: блок данных во всех колонках → линия (на ней маркеры) →
+ * просторная кривая (температура ВСЕХ колонок над кривой) → иконка в каждой
+ * колонке одним размером → время → дата. Высота 214dp (×1.1).
  */
 class HourlyStripView @JvmOverloads constructor(
     context: Context,
@@ -360,7 +354,6 @@ class HourlyStripView @JvmOverloads constructor(
             val c = cols[i]
             val x = cx(i)
             if (i == 0 || c.marker != 0) drawDash(canvas, i, 104f * d, 208f * d)
-            // Блок данных — ВО ВСЕХ колонках, включая восход/закат.
             val probColor = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
             textSmall.color = probColor
             val probText = if (c.prob != null) "${c.prob}%" else "—"
@@ -380,13 +373,12 @@ class HourlyStripView @JvmOverloads constructor(
                     c.windDir ?: 0, 4f * d, 0xFF90A4AE.toInt()
                 )
             }
-            // Температура: обычные часы НАД кривой; маркеры ПОД кривой (без наложения).
+            // Температура ВСЕХ колонок (включая маркеры) — НАД кривой.
             textTemp.color = 0xFFECEFF1.toInt()
-            if (c.marker == 0) {
-                canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
-            } else {
-                canvas.drawText(tempLabel(c.temp), x, ys[i] + 14f * d, textTemp)
-                drawSunMarker(canvas, i, ys[i] - 10f * d, rise = c.marker == 1)
+            canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
+            // Маркер восхода/заката — НА разделительной линии (вариант А).
+            if (c.marker != 0) {
+                drawSunMarker(canvas, i, 84f * d, rise = c.marker == 1)
             }
         }
         drawCurve(canvas, ys, 0xFF4FC3F7.toInt())
@@ -397,7 +389,7 @@ class HourlyStripView @JvmOverloads constructor(
             if (c.iconRes != 0) {
                 val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
                 val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
-                drawIcon(canvas, i, 166f * d, iconSize(22f * d, c.code), dx, dy)
+                drawIcon(canvas, i, 166f * d, 22f * d, dx, dy)
             }
             textValue.color = 0xFFECEFF1.toInt()
             canvas.drawText(c.time, x, 190f * d, textValue)
@@ -410,7 +402,7 @@ class HourlyStripView @JvmOverloads constructor(
     }
 }
 
-/** ЕЖЕДНЕВНЫЙ: день/дата/иконка/описание/кривые макс+мин/%+капля. Высота 246dp. */
+/** ЕЖЕДНЕВНЫЙ: день/дата/иконка(одним размером)/описание/кривые/%+капля. 246dp. */
 class DailyStripView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -468,7 +460,7 @@ class DailyStripView @JvmOverloads constructor(
             canvas.drawText(c.date, x, 32f * d, textSmall)
             val dx = if (animating) sin(t * 0.8f + i * 0.7f) * 2f * d else 0f
             val dy = if (animating) sin(t * 1.3f + i * 1.1f) * 1.5f * d else 0f
-            drawIcon(canvas, i, 52f * d, iconSize(26f * d, c.code), dx, dy)
+            drawIcon(canvas, i, 52f * d, 26f * d, dx, dy)
             textSmall.color = 0xFF90A4AE.toInt()
             canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 78f * d, textSmall)
             textTemp.color = 0xFFECEFF1.toInt()
