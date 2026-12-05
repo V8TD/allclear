@@ -16,6 +16,7 @@ import java.util.TimeZone
 /**
  * Плитки карточки «Подробности» (сетка 2 колонки).
  * ПЛИТКИ +5: восход, закат, долгота дня, часовой пояс, высота (13 плиток).
+ * ИКОНКИ: собственный набор ic_tile_* в линейном стиле WM8 (высота — горы+волны).
  * Порядок пока фиксированный; перетаскивание и скрытие — Этап 7.
  * Нет данных — прочерк.
  */
@@ -36,42 +37,42 @@ class DetailTilesAdapter(private val context: Context) :
                         " · " + context.getString(R.string.wind_gusts) + " " +
                             WeatherFormat.wind(context, it)
                     } ?: ""),
-                R.drawable.ic_weather_fog
+                R.drawable.ic_tile_wind
             ))
             tiles.add(Tile(
                 context.getString(R.string.humidity),
                 WeatherFormat.percent(data.humidity),
-                R.drawable.ic_weather_rain
+                R.drawable.ic_tile_humidity
             ))
             tiles.add(Tile(
                 context.getString(R.string.pressure),
                 WeatherFormat.pressure(context, data.pressure),
-                R.drawable.ic_weather_cloud
+                R.drawable.ic_tile_pressure
             ))
             tiles.add(Tile(
                 context.getString(R.string.precipitation),
                 WeatherFormat.percent(data.precipitationProb),
-                R.drawable.ic_weather_rain
+                R.drawable.ic_tile_precip
             ))
             tiles.add(Tile(
                 context.getString(R.string.uv_index),
                 WeatherFormat.uv(context, data.uvIndex),
-                R.drawable.ic_weather_sun
+                R.drawable.ic_tile_uv
             ))
             tiles.add(Tile(
                 context.getString(R.string.visibility),
                 WeatherFormat.visibility(context, data.visibility),
-                R.drawable.ic_weather_fog
+                R.drawable.ic_tile_visibility
             ))
             tiles.add(Tile(
                 context.getString(R.string.dew_point),
                 WeatherFormat.dewPoint(context, data.dewPoint),
-                R.drawable.ic_weather_rain
+                R.drawable.ic_tile_dewpoint
             ))
             tiles.add(Tile(
                 context.getString(R.string.feels_like),
                 WeatherFormat.temp(context, data.feelsLike),
-                R.drawable.ic_weather_sun
+                R.drawable.ic_tile_feelslike
             ))
             // --- ПЛИТКИ +5 ---
             tiles.add(Tile(
