@@ -31,23 +31,11 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Страницы городов для ViewPager2. ДВА СЛОЯ + КРЮКИ.
- * Сцена закреплена фоном; плашки (cardsDeck) висят на ней крюками-упорами.
- * УМНАЯ ШАПКА: высота = max(320dp + строка состояния, текст + мини-строка + зазоры);
- * при любом системном шрифте мини-плашки не наезжают на «Обновлено…».
- * Толчок ВВЕРХ по сцене: сцена сжимается и тянет плашки (крюки держат),
- * сжатие держится пока давим; отпустил — пружина.
- * DeckScrollView в покое пропускает касания верхней зоны к мини-плашкам:
- * ТОЛЬКО УДЕРЖАНИЕ = выбор показателя (короткий тап отключён).
- * Прокрутка ВВЕРХ по плашкам: плашки скользят поверх сцены сами.
- * Тяга ВНИЗ из покоя: PullRefreshLayout; по плашкам — вся конструкция,
- * по сцене — сцена относительно плашек.
- * МИНИ-СТРОКА: четыре матовые скруглённые плашки; УФ компактным числом.
- * ЛЕНТЫ: иконка погоды теперь и в колонках восхода/заката (дыр нет);
- * у иконок осадков компенсация размера (см. ForecastStripViews).
- * ЗАДАЧА НА ПОТОМ (пометка Виктора): вернуться к полировке лент.
- * Резина на упорах — штатная Android 12+; вибро-тики VIRTUAL_KEY;
- * стрелки-подсказки видны с первого запуска; дрейф иконок обеих лент.
+ * Страницы городов. ДВА СЛОЯ + КРЮКИ + УМНАЯ ШАПКА + настраиваемая мини-строка.
+ * БЛОК C: в ленты передаются ветер/направление/мм; у колонок-маркеров
+ * восхода/заката значения осадков/ветра берутся из ближайшего часа
+ * (чтобы зонтик/столбик/мм/ветер были заполнены, а не прочерки).
+ * DeckScrollView в покое пропускает касания к мини-плашкам (удержание=выбор).
  */
 class CityPagerAdapter(
     private val context: Context
@@ -60,14 +48,10 @@ class CityPagerAdapter(
     private var resumed = false
     private var diagnosticText: String? = null
 
-    init {
-        setHasStableIds(true)
-    }
+    init { setHasStableIds(true) }
 
     fun submitCities(list: List<City>) {
-        cities.clear()
-        cities.addAll(list)
-        notifyDataSetChanged()
+        cities.clear(); cities.addAll(list); notifyDataSetChanged()
     }
 
     fun getCity(position: Int): City? = cities.getOrNull(position)
@@ -102,7 +86,6 @@ class CityPagerAdapter(
     }
 
     override fun getItemCount(): Int = cities.size
-
     override fun getItemId(position: Int): Long = cities[position].id.hashCode().toLong()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
@@ -141,7 +124,6 @@ class CityPagerAdapter(
         holder.binding.dailyStrip.setAnimating(live)
     }
 
-    /** Часы + маркеры восхода/заката в хронологическом порядке. */
     private fun buildHourlyColumns(data: WeatherData): List<HourlyColumn> {
         val hours = data.hourlyForecast
         if (hours.isEmpty()) return emptyList()
@@ -161,26 +143,42 @@ class CityPagerAdapter(
             val temp = h?.temp ?: interpolatedTemp(points, idx)
             val code = h?.conditionCode ?: lastCode
             lastCode = code
-            // Иконка есть и у маркеров: восход — дневная, закат — ночная.
-            val iconRes = if (h != null) {
-                WeatherIcons.iconFor(code, h.isDay)
-            } else {
-                WeatherIcons.iconFor(code, marker == 1)
-            }
+            // У маркеров — данные ближайшего часа (зонтик/столбик/мм/ветер заполнены).
+            val near = h ?: nearestHour(points, idx)
+            val iconRes = if (h != null) WeatherIcons.iconFor(code, h.isDay)
+                else WeatherIcons.iconFor(code, marker == 1)
             result.add(
                 HourlyColumn(
                     time = if (idx == 0 && marker == 0) context.getString(R.string.now)
                     else WeatherFormat.time(t),
                     date = WeatherFormat.shortDate(t),
-                    prob = h?.precipProb?.takeIf { it >= 0 },
+                    prob = near?.precipProb?.takeIf { it >= 0 },
                     temp = temp,
                     iconRes = iconRes,
                     code = code,
-                    marker = marker
+                    marker = marker,
+                    windMs = near?.windSpeed,
+                    windDir = near?.windDirection,
+                    mm = near?.precipMm
                 )
             )
         }
         return result
+    }
+
+    private fun nearestHour(
+        points: List<Triple<Long, Int, HourlyForecast?>>,
+        idx: Int
+    ): HourlyForecast? {
+        for (i in idx - 1 downTo 0) {
+            val h = points[i].third
+            if (h != null) return h
+        }
+        for (i in idx + 1 until points.size) {
+            val h = points[i].third
+            if (h != null) return h
+        }
+        return null
     }
 
     private fun interpolatedTemp(
@@ -608,7 +606,10 @@ class CityPagerAdapter(
                     max = d.tempMax,
                     min = d.tempMin,
                     prob = if (d.precipProb >= 0) d.precipProb else null,
-                    code = d.conditionCode
+                    code = d.conditionCode,
+                    windMs = d.windSpeed,
+                    windDir = d.windDirection,
+                    mm = d.precipMm
                 )
             })
             tilesAdapter.submit(data)
