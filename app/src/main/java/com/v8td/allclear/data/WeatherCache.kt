@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Кэш погоды; БЛОК C: сериализует ветер/направление/мм по часам и дням. */
+/** Кэш погоды; БЛОК C: ветер/мм; ПЛИТКИ +5: часовой пояс и высота. */
 class WeatherCache(private val context: Context) {
 
     companion object {
@@ -106,6 +106,8 @@ class WeatherCache(private val context: Context) {
         put("sunrise", d.sunrise)
         put("sunset", d.sunset)
         put("observationTime", d.observationTime)
+        put("utcOffsetSeconds", d.utcOffsetSeconds ?: JSONObject.NULL)
+        put("elevationMeters", d.elevationMeters ?: JSONObject.NULL)
         put("dailyForecast", JSONArray().apply {
             d.dailyForecast.forEach { f ->
                 put(JSONObject().apply {
@@ -191,7 +193,9 @@ class WeatherCache(private val context: Context) {
             sunset = j.getLong("sunset"),
             observationTime = j.optLong("observationTime", 0L),
             dailyForecast = daily,
-            hourlyForecast = hourly
+            hourlyForecast = hourly,
+            utcOffsetSeconds = nullableIntRaw(j, "utcOffsetSeconds"),
+            elevationMeters = nullableDouble(j, "elevationMeters")
         )
     }
 
@@ -204,5 +208,11 @@ class WeatherCache(private val context: Context) {
     private fun nullableInt(j: JSONObject, key: String): Int? {
         if (!j.has(key) || j.isNull(key)) return null
         return j.optInt(key, -1).let { if (it < 0) null else it }
+    }
+
+    /** Как nullableInt, но БЕЗ отсечения минусов: часовые пояса бывают отрицательные (UTC-5). */
+    private fun nullableIntRaw(j: JSONObject, key: String): Int? {
+        if (!j.has(key) || j.isNull(key)) return null
+        return j.optInt(key, 0)
     }
 }
