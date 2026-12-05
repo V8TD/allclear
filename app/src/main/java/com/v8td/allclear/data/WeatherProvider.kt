@@ -32,7 +32,11 @@ data class WeatherData(
     val sunset: Long,
     val observationTime: Long,
     val dailyForecast: List<DailyForecast>,
-    val hourlyForecast: List<HourlyForecast>
+    val hourlyForecast: List<HourlyForecast>,
+    /** ПЛИТКИ +5: смещение часового пояса города от UTC, секунды (null — провайдер не отдаёт). */
+    val utcOffsetSeconds: Int? = null,
+    /** ПЛИТКИ +5: высота над уровнем моря, метры (null — нет данных). */
+    val elevationMeters: Double? = null
 )
 
 /** БЛОК C: ветер/направление/мм — nullable с default (старый кэш читается). */
