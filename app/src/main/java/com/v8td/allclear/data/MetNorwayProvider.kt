@@ -6,15 +6,9 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Провайдер MET Norway (Yr.no), версия complete.
- * Бесплатный, User-Agent с контактом обязателен.
- * ПРАВИЛА (ред. 05.11.2026): запросы ТОЛЬКО когда приложение используется.
- * В фоне (WorkManager) репозиторий подменяет его на Open-Meteo.
- * Координаты — максимум 4 знака после запятой (иначе 403).
- * Атрибуция: CC BY 4.0.
- * Ежедневный прогноз — все дни, которые отдаёт API (обычно ~10), без обрезки.
+ * MET Norway (complete). UA обязателен; координаты ≤4 знаков; в фоне запрещён.
  * БЛОК C: ветер/направление из instant.details, мм из precipitation_amount;
- * дневные агрегируются (максимум ветра, направление при максимуме, сумма мм).
+ * дневные агрегируются (макс ветра, направление при максимуме, сумма мм).
  */
 class MetNorwayProvider : BaseWeatherProvider() {
 
@@ -30,11 +24,7 @@ class MetNorwayProvider : BaseWeatherProvider() {
     override suspend fun getWeather(lat: Double, lon: Double): WeatherData? {
         val url = "$BASE_URL?lat=${roundCoord(lat)}&lon=${roundCoord(lon)}"
         val json = fetchJson(url, mapOf("User-Agent" to USER_AGENT)) ?: return null
-        return try {
-            parseResponse(json)
-        } catch (e: Exception) {
-            null
-        }
+        return try { parseResponse(json) } catch (e: Exception) { null }
     }
 
     private fun parseResponse(json: JSONObject): WeatherData? {
@@ -54,16 +44,13 @@ class MetNorwayProvider : BaseWeatherProvider() {
         val uvIndex = details.optDoubleOrNull("ultraviolet_index_clear_sky")
         val windGust = details.optDoubleOrNull("wind_speed_of_gust")
         val next1h = currentData.optJSONObject("next_1_hours")
-        val symbolCode = next1h?.optJSONObject("summary")
-            ?.optString("symbol_code", "") ?: ""
+        val symbolCode = next1h?.optJSONObject("summary")?.optString("symbol_code", "") ?: ""
         val precipAmount = next1h?.optJSONObject("details")
             ?.optDouble("precipitation_amount", -1.0) ?: -1.0
-        // Если символа нет (бывает на дальних часах) — берём из 6-часового блока
         val effectiveSymbol = symbolCode.ifEmpty {
             currentData.optJSONObject("next_6_hours")
                 ?.optJSONObject("summary")?.optString("symbol_code", "") ?: ""
         }
-        // Почасовой прогноз: 24 записи с текущего часа включительно
         val hourlyList = mutableListOf<HourlyForecast>()
         for (i in 0 until timeseries.length()) {
             if (hourlyList.size >= 24) break
@@ -76,14 +63,11 @@ class MetNorwayProvider : BaseWeatherProvider() {
                     ?.optJSONObject("summary")?.optString("symbol_code", "") ?: ""
             val amount = n1?.optJSONObject("details")
                 ?.optDouble("precipitation_amount", -1.0) ?: -1.0
-            val timeMs = parseUtcTime(entry.getString("time"))
             hourlyList.add(
                 HourlyForecast(
-                    time = timeMs,
+                    time = parseUtcTime(entry.getString("time")),
                     temp = d.getDouble("air_temperature"),
                     conditionCode = metSymbolToYahoo(sym),
-                    // MET даёт количество осадков, не вероятность.
-                    // >0 мм — осадки ожидаются (100), 0 — не ожидаются (0), нет данных — -1.
                     precipProb = when {
                         amount < 0 -> -1
                         amount > 0.0 -> 100
@@ -98,12 +82,10 @@ class MetNorwayProvider : BaseWeatherProvider() {
                 )
             )
         }
-        // Дневной прогноз: мин/макс из 6-часовых блоков + добор мгновенными
         data class DayAgg(
             var min: Double = Double.MAX_VALUE,
             var max: Double = -Double.MAX_VALUE,
             val codes: MutableList<Int> = mutableListOf(),
-            var hadBlock: Boolean = false,
             var windMax: Double = -1.0,
             var windDirAtMax: Int? = null,
             var mmSum: Double = 0.0,
@@ -119,7 +101,6 @@ class MetNorwayProvider : BaseWeatherProvider() {
             val temp = inst.getDouble("air_temperature")
             agg.min = minOf(agg.min, temp)
             agg.max = maxOf(agg.max, temp)
-            // БЛОК C: дневной ветер = максимум, направление — при максимуме.
             val ws = inst.optDouble("wind_speed", Double.NaN)
             if (!ws.isNaN() && ws > agg.windMax) {
                 agg.windMax = ws
@@ -127,25 +108,20 @@ class MetNorwayProvider : BaseWeatherProvider() {
                     if (it.isNaN()) null else it.toInt()
                 }
             }
-            // БЛОК C: сумма мм по часовым блокам (каждый час считается один раз).
             val n1 = data.optJSONObject("next_1_hours")
             val amount = n1?.optJSONObject("details")
                 ?.optDouble("precipitation_amount", -1.0) ?: -1.0
-            if (amount >= 0.0) {
-                agg.mmSum += amount
-                agg.mmHad = true
-            }
+            if (amount >= 0.0) { agg.mmSum += amount; agg.mmHad = true }
             val n6 = data.optJSONObject("next_6_hours")
             val n6details = n6?.optJSONObject("details")
             if (n6details != null) {
                 val bMin = n6details.optDouble("air_temperature_min", Double.NaN)
                 val bMax = n6details.optDouble("air_temperature_max", Double.NaN)
-                if (!bMin.isNaN()) { agg.min = minOf(agg.min, bMin); agg.hadBlock = true }
-                if (!bMax.isNaN()) { agg.max = maxOf(agg.max, bMax); agg.hadBlock = true }
+                if (!bMin.isNaN()) agg.min = minOf(agg.min, bMin)
+                if (!bMax.isNaN()) agg.max = maxOf(agg.max, bMax)
             }
             val sym = n6?.optJSONObject("summary")?.optString("symbol_code", "")
-                ?: data.optJSONObject("next_1_hours")
-                    ?.optJSONObject("summary")?.optString("symbol_code", "") ?: ""
+                ?: n1?.optJSONObject("summary")?.optString("symbol_code", "") ?: ""
             if (sym.isNotEmpty()) agg.codes.add(metSymbolToYahoo(sym))
         }
         val dailyList = dayMap.entries.take(MAX_DAILY_DAYS).mapNotNull { (dateStr, agg) ->
@@ -157,7 +133,7 @@ class MetNorwayProvider : BaseWeatherProvider() {
                 tempMin = agg.min,
                 tempMax = agg.max,
                 conditionCode = dominant,
-                precipProb = -1,  // вероятности MET не даёт
+                precipProb = -1,
                 windSpeed = if (agg.windMax >= 0.0) agg.windMax else null,
                 windDirection = agg.windDirAtMax,
                 precipMm = if (agg.mmHad) agg.mmSum else null
@@ -181,7 +157,7 @@ class MetNorwayProvider : BaseWeatherProvider() {
                 else -> 0
             },
             dewPoint = dewPoint,
-            sunrise = 0L,  // locationforecast не содержит восход/закат
+            sunrise = 0L,
             sunset = 0L,
             observationTime = parseUtcTime(currentEntry.getString("time")),
             dailyForecast = dailyList,
@@ -189,7 +165,6 @@ class MetNorwayProvider : BaseWeatherProvider() {
         )
     }
 
-    /** symbol_code -> Yahoo/Chronus. Суффиксы _day/_night/_polartwilight учитываются. */
     private fun metSymbolToYahoo(symbol: String): Int {
         if (symbol.isEmpty()) return 3200
         val isNight = symbol.contains("_night")
@@ -243,15 +218,12 @@ class MetNorwayProvider : BaseWeatherProvider() {
         }
     }
 
-    /** "2026-11-25T22:00:00Z" -> Unix ms (UTC). */
     private fun parseUtcTime(iso: String): Long {
         return try {
             val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
             sdf.timeZone = TimeZone.getTimeZone("UTC")
             sdf.parse(iso)?.time ?: 0L
-        } catch (e: Exception) {
-            0L
-        }
+        } catch (e: Exception) { 0L }
     }
 
     private fun parseUtcDate(date: String): Long {
@@ -259,8 +231,6 @@ class MetNorwayProvider : BaseWeatherProvider() {
             val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             sdf.timeZone = TimeZone.getTimeZone("UTC")
             sdf.parse(date)?.time ?: 0L
-        } catch (e: Exception) {
-            0L
-        }
+        } catch (e: Exception) { 0L }
     }
 }
