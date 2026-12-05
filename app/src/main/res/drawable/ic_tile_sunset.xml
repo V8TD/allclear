@@ -1,0 +1,32 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- горизонт -->
+    <path
+        android:pathData="M3,18L21,18"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- половинка солнца над горизонтом -->
+    <path
+        android:pathData="M7,18a5,5 0 0 1 10,0Z"
+        android:fillColor="#FFFFFFFF" />
+    <!-- лучи -->
+    <path
+        android:pathData="M7.4,13.4L6.3,12.3M16.6,13.4L17.7,12.3"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- стрелка вниз (закат) -->
+    <path
+        android:pathData="M9,4L12,7L15,4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>
