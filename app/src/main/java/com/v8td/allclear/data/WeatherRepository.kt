@@ -19,7 +19,6 @@ data class WeatherResult(
  * сохранение → при неудаче устаревший кэш.
  * MET Norway в фоне автоматически заменяется на Open-Meteo (правила API).
  * METAR не даёт прогноз — прогноз долистывается от Open-Meteo.
- *
  * Резервная цепочка: выбранный → Open-Meteo → MET Norway.
  * Пустого экрана из-за отказа одного источника не будет.
  */
@@ -136,7 +135,11 @@ class WeatherRepository(context: Context) {
                     hourlyForecast = forecast.hourlyForecast,
                     sunrise = forecast.sunrise,
                     sunset = forecast.sunset,
-                    uvIndex = current.uvIndex ?: forecast.uvIndex
+                    uvIndex = current.uvIndex ?: forecast.uvIndex,
+                    // ПЛИТКИ +5: пояс города берём из прогноза Open-Meteo;
+                    // высота — станции METAR, а если её нет — из Open-Meteo.
+                    utcOffsetSeconds = forecast.utcOffsetSeconds,
+                    elevationMeters = current.elevationMeters ?: forecast.elevationMeters
                 )
             } else current
         }
