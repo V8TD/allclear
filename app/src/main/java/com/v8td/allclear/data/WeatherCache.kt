@@ -7,23 +7,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/**
- * Кэш погоды в JSON-файлах внутреннего хранилища.
- * БЛОК C: сериализует ветер/направление/мм по часам и дням.
- * Старые файлы без новых полей читаются как «нет данных» (null), не падают.
- * Формат файла: { "_cache_timestamp": ..., "_cache_data": {...} }
- */
+/** Кэш погоды; БЛОК C: сериализует ветер/направление/мм по часам и дням. */
 class WeatherCache(private val context: Context) {
 
     companion object {
         private const val CACHE_DIR = "weather_cache"
         private const val KEY_TIMESTAMP = "_cache_timestamp"
         private const val KEY_DATA = "_cache_data"
-
-        /** Обычный срок годности кэша — 30 минут. */
         const val MAX_CACHE_AGE_MS = 30 * 60 * 1000L
-
-        /** Предельный возраст «запасного» кэша при отсутствии сети — 6 часов. */
         const val STALE_CACHE_AGE_MS = 6 * 60 * 60 * 1000L
     }
 
@@ -31,7 +22,6 @@ class WeatherCache(private val context: Context) {
         File(context.filesDir, CACHE_DIR).apply { if (!exists()) mkdirs() }
 
     private fun cacheFile(providerName: String, lat: Double, lon: Double): File {
-        // Округляем до 4 знаков — координаты «дрожат» на метры, кэш не должен плодиться
         val la = BaseWeatherProvider.roundCoord(lat).toString().replace(".", "_").replace("-", "m")
         val lo = BaseWeatherProvider.roundCoord(lon).toString().replace(".", "_").replace("-", "m")
         val safeProvider = providerName.replace(Regex("[^A-Za-z0-9_]"), "_")
@@ -46,13 +36,10 @@ class WeatherCache(private val context: Context) {
                     put(KEY_DATA, toJson(data))
                 }
                 cacheFile(providerName, lat, lon).writeText(wrapper.toString())
-            } catch (e: Exception) {
-                // Кэш необязателен — ошибки записи не роняют приложение
-            }
+            } catch (e: Exception) { }
         }
     }
 
-    /** Загрузка кэша не старше maxAgeMs. null если нет/просрочен/повреждён. */
     suspend fun load(
         providerName: String,
         lat: Double,
@@ -73,13 +60,12 @@ class WeatherCache(private val context: Context) {
         }
     }
 
-    /** Возраст кэша в мс, или null если кэша нет. Для подписи «обновлено N мин назад». */
     suspend fun ageMs(providerName: String, lat: Double, lon: Double): Long? {
         return withContext(Dispatchers.IO) {
             try {
                 val file = cacheFile(providerName, lat, lon)
                 if (!file.exists()) return@withContext null
-                JSONObject(file.readText()).getLong(KEY_TIMESTAMP)
+                System.currentTimeMillis() - JSONObject(file.readText()).getLong(KEY_TIMESTAMP)
             } catch (e: Exception) {
                 null
             }
@@ -102,8 +88,6 @@ class WeatherCache(private val context: Context) {
             } catch (e: Exception) { }
         }
     }
-
-    // --- Сериализация ---
 
     private fun toJson(d: WeatherData): JSONObject = JSONObject().apply {
         put("temperature", d.temperature)
