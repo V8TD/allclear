@@ -8,6 +8,7 @@ import java.util.TimeZone
  * OWM 2.5 (weather + forecast cnt=40). One Call 3.0 НЕ используем.
  * БЛОК C: ветер/направление из wind 3-часовых; мм = rain.3h + snow.3h;
  * дневные агрегируются.
+ * ПЛИТКИ +5: часовой пояс из city.timezone (секунды). Высоты у OWM нет.
  */
 class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider() {
 
@@ -47,8 +48,12 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
         val owmId = if (weatherArr.length() > 0) weatherArr.getJSONObject(0).getInt("id") else 800
         val description = if (weatherArr.length() > 0)
             weatherArr.getJSONObject(0).getString("description") else "Нет данных"
-        val tzOffsetSec = forecast.optJSONObject("city")?.optInt("timezone", 0) ?: 0
-        val tzOffsetMs = tzOffsetSec * 1000L
+        // ПЛИТКИ +5: пояс города; null, если API не отдал.
+        val cityObj = forecast.optJSONObject("city")
+        val tzOffsetSec: Int? =
+            if (cityObj != null && cityObj.has("timezone") && !cityObj.isNull("timezone"))
+                cityObj.optInt("timezone") else null
+        val tzOffsetMs = (tzOffsetSec ?: 0) * 1000L
         val list = forecast.getJSONArray("list")
         val hourlyList = mutableListOf<HourlyForecast>()
         for (i in 0 until minOf(list.length(), 8)) {
@@ -147,7 +152,8 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
             sunset = sys.optLong("sunset", 0L) * 1000L,
             observationTime = current.optLong("dt", 0L) * 1000L,
             dailyForecast = dailyList,
-            hourlyForecast = hourlyList
+            hourlyForecast = hourlyList,
+            utcOffsetSeconds = tzOffsetSec
         )
     }
 
