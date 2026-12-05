@@ -22,11 +22,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * Колонка почасового прогноза (одна точка кривой).
- * marker: 0 = обычный час, 1 = восход, 2 = закат (колонка-маркер WM8).
- * БЛОК C: ветер (м/с), направление (градусы), мм за час — nullable.
- */
 data class HourlyColumn(
     val time: String,
     val date: String?,
@@ -40,7 +35,6 @@ data class HourlyColumn(
     val mm: Double? = null
 )
 
-/** Колонка-день ежедневного прогноза (две точки: макс и мин). */
 data class DailyColumn(
     val day: String,
     val date: String,
@@ -56,20 +50,14 @@ data class DailyColumn(
 )
 
 /**
- * База горизонтальных лент прогноза в стиле WM8 — «воздушная» редакция,
- * масштаб +10% (все dp-размеры и кегли внутри лент умножены на SCALE).
- * ЗАДАЧА НА ПОТОМ (пометка Виктора): вернуться к полировке лент.
- * Почасовая: блок данных (% зонтик / столбик / мм капля / м/с флюгер) →
- * тонкая линия → просторная полоса с кривой → иконка В КАЖДОЙ колонке,
- * ВКЛЮЧАЯ восход/закат (дыр больше нет) → время → дата у самого низа.
- * Иконки осадков/грозы рисуются с компенсацией размера, чтобы облако
- * совпадало по величине с облаком без осадков.
- * Ежедневная: день / дата / иконка / описание / кривая макс → зазор →
- * кривая мин / % + капля у самого низа.
- * Колонки от края карточки; кривая сплошная; аллокации в setData.
- * Защита жеста: горизонтальный свайп защищается от старших контейнеров,
- * но НЕ от своего HorizontalScrollView; вертикальный жест снимает защиту.
- * Резина на упорах — штатная Android 12+ (задаётся в адаптере).
+ * База лент WM8, «воздушная», масштаб +10%.
+ * БЛОК C: блок данных (% зонтик / столбик мм / мм капля / м/с флюгер) теперь
+ * рисуется ВО ВСЕХ колонках, ВКЛЮЧАЯ восход/закат (значения у маркеров —
+ *.interpolate из соседних часов, см. адаптер).
+ * Температура у маркеров вынесена ПОД кривую, чтобы НЕ налезать на
+ * солнце-маркер (который остаётся НАД кривой).
+ * Иконки осадков/грозы补偿 размера (PRECIP_ICON_BOOST); выравнивание ночных
+ * иконок — отдельным шагом после получения векторов.
  */
 open class StripView @JvmOverloads constructor(
     context: Context,
@@ -77,9 +65,7 @@ open class StripView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     companion object {
-        /** Общий масштаб лент: +10% к размерам и кеглям. */
         private const val SCALE = 1.1f
-        /** Компенсация: у иконок с осадками облако мельче (низ отдан каплям). */
         private const val PRECIP_ICON_BOOST = 1.15f
     }
 
@@ -188,11 +174,14 @@ open class StripView @JvmOverloads constructor(
     protected fun mmColor(mm: Double?): Int =
         if (mm != null && mm > 0.0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
 
-    /** Осадки/гроза: таким иконкам нужна компенсация размера облака. */
+    /** Осадки/гроза:补偿 размера облака. Диапазоны и числа — РАЗНЫМИ ветками. */
     protected fun isPrecipCode(code: Int): Boolean = when (code) {
-        in 0..4, 35, 37, 38, 39, 45, 47 -> true   // гроза
-        in 5..12, 17, 18, 40 -> true              // дождь/морось/ледяной
-        in 13..16, 41..43, 46 -> true             // снег/крупа
+        in 0..4 -> true
+        35, 37, 38, 39, 45, 47 -> true
+        in 5..12 -> true
+        17, 18, 40 -> true
+        in 13..16 -> true
+        41, 42, 43, 46 -> true
         else -> false
     }
 
@@ -327,11 +316,10 @@ open class StripView @JvmOverloads constructor(
 }
 
 /**
- * ПОЧАСОВОЙ ПРОГНОЗ — «воздушный» WM8, масштаб +10%:
- * блок (% зонтик / столбик / мм капля / м/с флюгер) → тонкая линия →
- * просторная полоса с кривой → иконка В КАЖДОЙ колонке (в т.ч. восход/закат,
- * с компенсацией размера для осадков) → время → дата у самого низа.
- * Высота 210dp (×1.1). Анимация только для видимой страницы.
+ * ПОЧАСОВОЙ: блок данных ВО ВСЕХ колонках (в т.ч. маркеры) → линия →
+ * просторная кривая → иконка в каждой колонке → время → дата.
+ * У маркеров температура ПОД кривой (не налезает на солнце-маркер НАД кривой).
+ * Высота 214dp (×1.1).
  */
 class HourlyStripView @JvmOverloads constructor(
     context: Context,
@@ -339,7 +327,7 @@ class HourlyStripView @JvmOverloads constructor(
 ) : StripView(context, attrs) {
 
     override val colW = 58f * d
-    override val stripH = 210f * d
+    override val stripH = 214f * d
 
     private var cols: List<HourlyColumn> = emptyList()
     private var ys = FloatArray(0)
@@ -371,30 +359,33 @@ class HourlyStripView @JvmOverloads constructor(
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            if (i == 0 || c.marker != 0) drawDash(canvas, i, 104f * d, 204f * d)
+            if (i == 0 || c.marker != 0) drawDash(canvas, i, 104f * d, 208f * d)
+            // Блок данных — ВО ВСЕХ колонках, включая восход/закат.
+            val probColor = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
+            textSmall.color = probColor
+            val probText = if (c.prob != null) "${c.prob}%" else "—"
+            canvas.drawText(probText, x - 4f * d, 16f * d, textSmall)
+            drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 2f * d, 12f * d, 3.6f * d, probColor)
+            drawAmountBar(canvas, x, 24f * d, 18f * d, 9f * d, c.mm)
+            textSmall.color = mmColor(c.mm)
+            val mmT = mmText(c.mm)
+            canvas.drawText(mmT, x - 4f * d, 54f * d, textSmall)
+            drawDrop(canvas, x + textSmall.measureText(mmT) / 2f + 2f * d, 50f * d, 3.2f * d, textSmall)
+            textSmall.color = 0xFF90A4AE.toInt()
+            val windT = if (c.windMs != null) "${c.windMs.roundToInt()} м/с" else "—"
+            canvas.drawText(windT, x - 4f * d, 68f * d, textSmall)
+            if (c.windMs != null) {
+                drawWindArrow(
+                    canvas, x + textSmall.measureText(windT) / 2f + 3f * d, 64f * d,
+                    c.windDir ?: 0, 4f * d, 0xFF90A4AE.toInt()
+                )
+            }
+            // Температура: обычные часы НАД кривой; маркеры ПОД кривой (без наложения).
+            textTemp.color = 0xFFECEFF1.toInt()
             if (c.marker == 0) {
-                val probColor = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-                textSmall.color = probColor
-                val probText = if (c.prob != null) "${c.prob}%" else "—"
-                canvas.drawText(probText, x - 4f * d, 16f * d, textSmall)
-                drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 2f * d, 12f * d, 3.6f * d, probColor)
-                drawAmountBar(canvas, x, 24f * d, 18f * d, 9f * d, c.mm)
-                textSmall.color = mmColor(c.mm)
-                val mmT = mmText(c.mm)
-                canvas.drawText(mmT, x - 4f * d, 54f * d, textSmall)
-                drawDrop(canvas, x + textSmall.measureText(mmT) / 2f + 2f * d, 50f * d, 3.2f * d, textSmall)
-                textSmall.color = 0xFF90A4AE.toInt()
-                val windT = if (c.windMs != null) "${c.windMs.roundToInt()} м/с" else "—"
-                canvas.drawText(windT, x - 4f * d, 68f * d, textSmall)
-                if (c.windMs != null) {
-                    drawWindArrow(
-                        canvas, x + textSmall.measureText(windT) / 2f + 3f * d, 64f * d,
-                        c.windDir ?: 0, 4f * d, 0xFF90A4AE.toInt()
-                    )
-                }
-                textTemp.color = 0xFFECEFF1.toInt()
                 canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
             } else {
+                canvas.drawText(tempLabel(c.temp), x, ys[i] + 14f * d, textTemp)
                 drawSunMarker(canvas, i, ys[i] - 10f * d, rise = c.marker == 1)
             }
         }
@@ -403,29 +394,23 @@ class HourlyStripView @JvmOverloads constructor(
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            // Иконка в КАЖДОЙ колонке, включая восход/закат (дыр нет).
             if (c.iconRes != 0) {
                 val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
                 val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
-                drawIcon(canvas, i, 162f * d, iconSize(22f * d, c.code), dx, dy)
+                drawIcon(canvas, i, 166f * d, iconSize(22f * d, c.code), dx, dy)
             }
             textValue.color = 0xFFECEFF1.toInt()
-            canvas.drawText(c.time, x, 188f * d, textValue)
+            canvas.drawText(c.time, x, 190f * d, textValue)
             if (c.date != null) {
                 textSmall.color = 0xFF78909C.toInt()
-                canvas.drawText(c.date, x, 202f * d, textSmall)
+                canvas.drawText(c.date, x, 204f * d, textSmall)
             }
         }
         if (animating) postInvalidateOnAnimation()
     }
 }
 
-/**
- * ЕЖЕДНЕВНЫЙ ПРОГНОЗ — «воздушный» WM8, масштаб +10%:
- * день / дата / иконка (дрейф, компенсация для осадков) / описание /
- * кривая макс → зазор → кривая мин / % + капля у самого низа.
- * Высота 246dp (×1.1). Ширина колонки: ровно 5 дней от края до края.
- */
+/** ЕЖЕДНЕВНЫЙ: день/дата/иконка/описание/кривые макс+мин/%+капля. Высота 246dp. */
 class DailyStripView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -510,11 +495,6 @@ class DailyStripView @JvmOverloads constructor(
     }
 }
 
-/**
- * Стрелка-подсказка прокрутки ленты возле заголовка карточки.
- * mode 0 вправо / 1 двусторонняя (удлинённая) / 2 влево; скрыта если лента помещается.
- * Цвет — тон заголовков (#B0BEC5).
- */
 class ScrollHintArrowView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -568,10 +548,6 @@ class ScrollHintArrowView @JvmOverloads constructor(
     }
 }
 
-/**
- * «Сжатие-пружина» на упорах прокрутки (совместимость с адаптером).
- * Амплитуда уменьшена: ленты 1.5%, низ страницы 1%.
- */
 object EdgeSpring {
     private const val SQUASH_H = 0.985f
     private const val SQUASH_V = 0.99f
