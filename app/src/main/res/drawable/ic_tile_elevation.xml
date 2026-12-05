@@ -3,8 +3,25 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- горы -->
+    <!-- волны на фоне -->
     <path
-        android:pathData="M2,20L9,7L13,14L16,9L22,20Z"
-        android:fillColor="#FFFFFFFF" />
+        android:pathData="M3,5.5c1.5,-1.2 3,-1.2 4.5,0s3,1.2 4.5,0 3,-1.2 4.5,0 3,1.2 4.5,0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M3,8.5c1.5,-1.2 3,-1.2 4.5,0s3,1.2 4.5,0 3,-1.2 4.5,0 3,1.2 4.5,0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- горы впереди -->
+    <path
+        android:pathData="M2,20L8.5,10.5L12.5,16.5L16,11.5L22,20Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>
