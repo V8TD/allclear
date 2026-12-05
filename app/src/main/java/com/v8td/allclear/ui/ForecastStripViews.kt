@@ -51,8 +51,12 @@ data class DailyColumn(
 
 /**
  * База лент WM8, «воздушная», масштаб +10%.
- * Маркер восхода/заката: черта-горизонт; ВОСХОД — полусолнце НАД чертой +
- * стрелка ВВЕРХ; ЗАКАТ — полусолнце ПОД чертой + стрелка ВНИЗ (разные силуэты).
+ * МАРКЕР ВОСХОДА/ЗАКАТА (новая идея Виктора):
+ *  - черта-горизонт;
+ *  - ТЕЛО = полноценная ВЕРХНЯЯ половинка солнца, приклеенная к линии;
+ *  - лучики чуть выступают над линией;
+ *  - НИЖЕ горизонта вплотную — залитый равнобедренный треугольник:
+ *    восход = вершина ВВЕРХ (касается линии), закат = вершина ВНИЗ.
  * Блок данных (% зонтик / столбик мм / мм капля / м/с флюгер) — во всех колонках.
  * Иконки выровнены по ширине правкой векторов → рисуем одним размером.
  */
@@ -86,6 +90,7 @@ open class StripView @JvmOverloads constructor(
     protected val icons = ArrayList<Drawable?>()
     protected val path = Path()
     protected val markerRect = RectF()
+    protected val markerTriPath = Path()
     protected val glyphRect = RectF()
     protected val barRect = RectF()
     protected val windArrowPath = Path()
@@ -288,34 +293,45 @@ open class StripView @JvmOverloads constructor(
     }
 
     /**
-     * Восход/закат: черта-горизонт; восход — полусолнце НАД чертой + стрелка вверх;
-     * закат — полусолнце ПОД чертой + стрелка вниз. Светло и жирно.
+     * Восход/закат: черта-горизонт + ВЕРХНЯЯ половинка солнца, приклеенная к линии,
+     * лучики над линией; ниже вплотную — залитый равнобедренный треугольник:
+     * восход = вершина вверх (касается линии), закат = вершина вниз.
      */
     protected fun drawSunMarker(canvas: Canvas, i: Int, y: Float, rise: Boolean) {
         val x = cx(i)
-        val r = 3.5f * d
-        canvas.drawLine(x - 6f * d, y, x + 6f * d, y, markerStrokePaint)
+        val r = 6f * d
+        // Горизонт (локальный, ярче общей разделительной линии).
+        canvas.drawLine(x - 8f * d, y, x + 8f * d, y, markerStrokePaint)
+        // Тело: верхняя половинка солнца, плоской стороной НА линии.
         markerRect.set(x - r, y - r, x + r, y + r)
+        canvas.drawArc(markerRect, 180f, 180f, true, markerPaint)
+        // Лучики, чуть выступающие над линией.
+        canvas.drawLine(x, y - r - 1f * d, x, y - r - 3.5f * d, markerStrokePaint)
+        canvas.drawLine(x - r * 0.7f - 1f * d, y - r * 0.7f - 1f * d,
+            x - r * 0.7f - 3f * d, y - r * 0.7f - 3f * d, markerStrokePaint)
+        canvas.drawLine(x + r * 0.7f + 1f * d, y - r * 0.7f - 1f * d,
+            x + r * 0.7f + 3f * d, y - r * 0.7f - 3f * d, markerStrokePaint)
+        // Треугольник направления ниже горизонта, вплотную.
+        val tw = 5f * d
+        val th = 6f * d
+        val top = y + 0.5f * d
+        markerTriPath.reset()
         if (rise) {
-            canvas.drawArc(markerRect, 180f, 180f, true, markerPaint)
-            val ay = y - r - 1.5f * d
-            val tip = ay - 3.5f * d
-            canvas.drawLine(x, ay, x, tip, markerStrokePaint)
-            canvas.drawLine(x, tip, x - 2f * d, tip + 2.5f * d, markerStrokePaint)
-            canvas.drawLine(x, tip, x + 2f * d, tip + 2.5f * d, markerStrokePaint)
+            markerTriPath.moveTo(x, top)
+            markerTriPath.lineTo(x - tw, top + th)
+            markerTriPath.lineTo(x + tw, top + th)
         } else {
-            canvas.drawArc(markerRect, 0f, 180f, true, markerPaint)
-            val ay = y + r + 1.5f * d
-            val tip = ay + 3.5f * d
-            canvas.drawLine(x, ay, x, tip, markerStrokePaint)
-            canvas.drawLine(x, tip, x - 2f * d, tip - 2.5f * d, markerStrokePaint)
-            canvas.drawLine(x, tip, x + 2f * d, tip - 2.5f * d, markerStrokePaint)
+            markerTriPath.moveTo(x - tw, top)
+            markerTriPath.lineTo(x + tw, top)
+            markerTriPath.lineTo(x, top + th)
         }
+        markerTriPath.close()
+        canvas.drawPath(markerTriPath, markerPaint)
     }
 }
 
 /**
- * ПОЧАСОВОЙ: блок данных во всех колонках → линия → маркеры восхода/заката →
+ * ПОЧАСОВОЙ: блок данных во всех колонках → линия (на ней маркеры) →
  * просторная кривая (температура всех колонок над кривой) → иконка в каждой
  * колонке одним размером → время → дата. Высота 220dp (×1.1).
  */
@@ -353,7 +369,7 @@ class HourlyStripView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         if (cols.isEmpty()) return
-        canvas.drawLine(0f, 80f * d, width.toFloat(), 80f * d, dividerPaint)
+        canvas.drawLine(0f, 84f * d, width.toFloat(), 84f * d, dividerPaint)
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
@@ -380,7 +396,7 @@ class HourlyStripView @JvmOverloads constructor(
             textTemp.color = 0xFFECEFF1.toInt()
             canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
             if (c.marker != 0) {
-                drawSunMarker(canvas, i, 94f * d, rise = c.marker == 1)
+                drawSunMarker(canvas, i, 84f * d, rise = c.marker == 1)
             }
         }
         drawCurve(canvas, ys, 0xFF4FC3F7.toInt())
