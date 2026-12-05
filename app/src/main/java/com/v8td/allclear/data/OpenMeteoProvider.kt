@@ -8,6 +8,7 @@ import java.util.TimeZone
 /**
  * Open-Meteo (основной). Цепочка 16→7 НЕ тронута.
  * БЛОК C: добавлены переменные ветра/направления/мм по часам и дням.
+ * ПЛИТКИ +5: часовой пояс (utc_offset_seconds) и высота (elevation, метры).
  */
 class OpenMeteoProvider : BaseWeatherProvider() {
 
@@ -64,7 +65,11 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val current = json.getJSONObject("current")
         val hourly = json.getJSONObject("hourly")
         val daily = json.getJSONObject("daily")
-        val offsetMs = json.optInt("utc_offset_seconds", 0) * 1000L
+        // ПЛИТКИ +5: пояс города (может быть отрицательным) и высота ячейки модели.
+        val utcOffsetSec = json.optInt("utc_offset_seconds", Int.MIN_VALUE)
+            .let { if (it == Int.MIN_VALUE) null else it }
+        val elevation = json.optDoubleOrNull("elevation")
+        val offsetMs = (utcOffsetSec ?: 0) * 1000L
         val wmoCode = current.getInt("weather_code")
         val isDayNow = current.optInt("is_day", 1) == 1
         val hourlyTimes = hourly.getJSONArray("time")
@@ -170,7 +175,9 @@ class OpenMeteoProvider : BaseWeatherProvider() {
             sunset = sunset,
             observationTime = parseLocalIso(current.optString("time", ""), offsetMs),
             dailyForecast = dailyList,
-            hourlyForecast = hourlyList
+            hourlyForecast = hourlyList,
+            utcOffsetSeconds = utcOffsetSec,
+            elevationMeters = elevation
         )
     }
 
