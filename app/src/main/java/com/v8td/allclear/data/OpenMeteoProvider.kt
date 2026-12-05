@@ -6,13 +6,8 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Провайдер Open-Meteo (основной, без ключа).
- * Атрибуция: CC BY 4.0 — обязательна в экране «О приложении».
- * Длинный прогноз: сначала пробуем 16 дней; если API отказывает —
- * автоматически повторяем запрос на 7 дней (проверенный вариант).
- * ЦЕПОЧКА 16→7 НЕ ТРОНУТА (блок C добавляет только переменные ветра/мм).
- * Парсинг дат — SimpleDateFormat (проверенный).
- * lastDebugError — полная причина последнего отказа (видна внизу экрана).
+ * Open-Meteo (основной). Цепочка 16→7 НЕ тронута.
+ * БЛОК C: добавлены переменные ветра/направления/мм по часам и дням.
  */
 class OpenMeteoProvider : BaseWeatherProvider() {
 
@@ -30,10 +25,7 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val errors = StringBuilder()
         for (days in intArrayOf(DAYS_LONG, DAYS_SAFE)) {
             val json = fetchJson(buildUrl(la, lo, days))
-            if (json == null) {
-                errors.append("[$days д: сеть/HTTP пуст] ")
-                continue
-            }
+            if (json == null) { errors.append("[$days д: сеть/HTTP пуст] "); continue }
             if (json.optBoolean("error", false)) {
                 errors.append("[$days д: API ").append(json.optString("reason", "error")).append("] ")
                 continue
@@ -82,7 +74,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val hourlyVis = hourly.optJSONArray("visibility")
         val hourlyDew = hourly.optJSONArray("dew_point_2m")
         val hourlyIsDay = hourly.optJSONArray("is_day")
-        // БЛОК C: ветер/направление/мм по часам (массивы могут отсутствовать).
         val hourlyWind = hourly.optJSONArray("wind_speed_10m")
         val hourlyWindDir = hourly.optJSONArray("wind_direction_10m")
         val hourlyMm = hourly.optJSONArray("precipitation")
@@ -135,7 +126,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val dailyMin = daily.getJSONArray("temperature_2m_min")
         val dailyCodes = daily.getJSONArray("weather_code")
         val dailyPrecip = daily.getJSONArray("precipitation_probability_max")
-        // БЛОК C: ветер/направление/мм по дням.
         val dailyWind = daily.optJSONArray("wind_speed_10m_max")
         val dailyWindDir = daily.optJSONArray("wind_direction_10m_dominant")
         val dailyMm = daily.optJSONArray("precipitation_sum")
