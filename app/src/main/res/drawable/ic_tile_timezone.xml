@@ -3,20 +3,31 @@
     android:height="24dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Наша отрисовка в стиле Meteocons: глобус (часовой пояс) -->
+    <!-- Глобус + часы; стрелки 10:10 -->
     <path
-        android:pathData="M26 64a38 38 0 1 0 76 0a38 38 0 1 0 -76 0"
+        android:pathData="M50 52a26 26 0 1 0 52 0a26 26 0 1 0 -52 0"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="5"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M64 26a24 38 0 0 0 0 76a24 38 0 0 0 0-76"
+        android:pathData="M76 26a12 26 0 0 0 0 52a12 26 0 0 0 0-52"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="4"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M26 64h76"
+        android:pathData="M50 52h52"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="4"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M18 96a18 18 0 1 0 36 0a18 18 0 1 0 -36 0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M36 96L29 92M36 96L46 90"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
         android:fillColor="#00000000" />
 </vector>
