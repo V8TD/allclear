@@ -1,25 +1,20 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <!-- термометр -->
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Meteocons (MIT), monochrome: термометр -->
     <path
-        android:pathData="M10,4a2,2 0 0 1 4,0v9.3a4.5,4.5 0 1 1 -4,0Z"
+        android:pathData="M64 74a9 9 0 1 0 0 18a9 9 0 1 0 0-18"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M61 53a3 3 0 0 1 6 0v23a3 3 0 0 1-6 0z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M51 83.19a12.55 12.55 0 0 1 1.465-5.904 13 13 0 0 1 4.103-4.6 1 1 0 0 0 .432-.822V38.78c0-1.788.73-3.51 2.04-4.784A7.12 7.12 0 0 1 64 32c1.865 0 3.65.72 4.96 1.995A6.67 6.67 0 0 1 71 38.78v2.768h-6a1 1 0 1 0 0 2h6v5.78h-6a1 1 0 1 0 0 2h6v5.778h-6a1 1 0 0 0 0 2h6V71.84a1 1 0 0 0 .432.823 13 13 0 0 1 4.108 4.609A12.55 12.55 0 0 1 77 83.188v.004C77 90.261 71.21 96 64 96s-13-5.74-13-12.808z"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
+        android:strokeWidth="3"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
-    <!-- столбик -->
-    <path
-        android:pathData="M12,9.5v7"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <!-- шарик -->
-    <path
-        android:pathData="M10.3,17.4a1.7,1.7 0 1 0 3.4,0a1.7,1.7 0 1 0 -3.4,0"
-        android:fillColor="#FFFFFFFF" />
 </vector>
