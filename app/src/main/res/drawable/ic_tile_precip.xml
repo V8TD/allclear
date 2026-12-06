@@ -1,28 +1,20 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <!-- купол зонта -->
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Meteocons (MIT), monochrome: зонт -->
     <path
-        android:pathData="M3,12a9,9 0 0 1 18,0Z"
+        android:pathData="M55 91.561C55 94.139 56.365 97 59.5 97s4.5-2.86 4.5-5.439V32"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
+        android:strokeWidth="4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
-    <!-- ручка с крючком -->
     <path
-        android:pathData="M12,12v6.5a2,2 0 0 0 4,0"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <!-- кончик -->
+        android:pathData="M53.449 58.812c6.946-3.1 14.067-3.14 21.103 0a2.13 2.13 0 0 0 1.712.016 48 48 0 0 1 1.574-.647C80.235 43.561 64 32 64 32S47.768 43.56 50.162 58.176q.79.312 1.575.652a2.13 2.13 0 0 0 1.712-.016"
+        android:fillColor="#FFFFFFFF" />
     <path
-        android:pathData="M12,2.6V3"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+        android:pathData="M99.98 56.163C97.964 42.574 82.631 32 64 32c0 0 16.235 11.562 13.838 26.181 6.037-2.355 12.214-3.235 18.534-.616l1.029.441c1.327.57 2.79-.412 2.578-1.843M64 32c-18.632 0-33.965 10.574-35.98 24.163-.212 1.431 1.252 2.412 2.58 1.843l1.028-.441c6.332-2.743 12.555-1.74 18.534.611C47.768 43.56 64 32 64 32"
+        android:fillColor="#FFFFFFFF" />
 </vector>
