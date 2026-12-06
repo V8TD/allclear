@@ -3,15 +3,21 @@
     android:height="24dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Meteocons (MIT), monochrome, линии утолщены для 28dp -->
+    <!-- Три сплошных завитка; верхний и средний закручены сильнее -->
     <path
-        android:pathData="M87.79 40.135c6.186-6.788 17.21-1.73 17.21 7.311C105 53.275 100.522 58 95 58H24"
+        android:pathData="M24 44h56a10 10 0 1 0 -10 -10"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="5"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M60.128 87.868C66.42 94.518 78 89.872 78 80.556 78 74.726 73.35 70 67.615 70H24"
+        android:pathData="M24 64h64a10 10 0 1 0 -10 -10"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M24 84h48a7 7 0 1 0 -7 -7"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="5"
         android:strokeLineCap="round"
