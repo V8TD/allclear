@@ -3,23 +3,23 @@
     android:height="24dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Три сплошных завитка; верхний и средний закручены сильнее -->
+    <!-- WM8: три завитка, сплошные; верх/средний закручены сильнее -->
     <path
-        android:pathData="M24 44h56a10 10 0 1 0 -10 -10"
+        android:pathData="M20 40h50a11 11 0 1 1 -11 11a5.5 5.5 0 0 1 -5.5 -5.5"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
+        android:strokeWidth="6"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M24 64h64a10 10 0 1 0 -10 -10"
+        android:pathData="M20 64h60a11 11 0 1 0 -11 -11a5.5 5.5 0 0 0 -5.5 5.5"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
+        android:strokeWidth="6"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M24 84h48a7 7 0 1 0 -7 -7"
+        android:pathData="M20 88h38a8 8 0 1 1 -8 8"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
+        android:strokeWidth="6"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
 </vector>
