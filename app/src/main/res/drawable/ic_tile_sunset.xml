@@ -3,11 +3,11 @@
     android:height="24dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Солнце на 3/4 над горизонтом; под горизонтом треугольник вниз с просветом -->
+    <!-- WM8 + правка: солнце на 3/4, треугольник вниз с просветом -->
     <path
         android:pathData="M28 88H100"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
+        android:strokeWidth="6"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
     <group>
@@ -15,12 +15,12 @@
         <path
             android:pathData="M46 79a18 18 0 1 0 36 0a18 18 0 1 0 -36 0"
             android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="5"
+            android:strokeWidth="6"
             android:fillColor="#00000000" />
         <path
             android:pathData="M64 55v-8M51 66l-6-6M77 66l6-6"
             android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="4"
+            android:strokeWidth="5"
             android:strokeLineCap="round"
             android:fillColor="#00000000" />
     </group>
