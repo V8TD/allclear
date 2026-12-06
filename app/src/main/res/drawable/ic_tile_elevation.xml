@@ -1,27 +1,28 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <!-- волны на фоне -->
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Наша отрисовка: горы + волны в нижней четверти гор (обрезаны по силуэту) -->
     <path
-        android:pathData="M3,5.5c1.5,-1.2 3,-1.2 4.5,0s3,1.2 4.5,0 3,-1.2 4.5,0 3,1.2 4.5,0"
+        android:pathData="M18 96L48 40l14 24 16-16 30 48Z"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M3,8.5c1.5,-1.2 3,-1.2 4.5,0s3,1.2 4.5,0 3,-1.2 4.5,0 3,1.2 4.5,0"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <!-- горы впереди -->
-    <path
-        android:pathData="M2,20L8.5,10.5L12.5,16.5L16,11.5L22,20Z"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
+        android:strokeWidth="5"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
+    <group>
+        <clip-path android:pathData="M18 96L48 40l14 24 16-16 30 48Z" />
+        <path
+            android:pathData="M10 84q6-5 12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="4"
+            android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+        <path
+            android:pathData="M10 92q6-5 12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="4"
+            android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+    </group>
 </vector>
