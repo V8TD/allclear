@@ -18,7 +18,6 @@ import com.v8td.allclear.util.WeatherFormat
  * HourlyStripView/DailyStripView (стиль WM8).
  */
 object WeatherIcons {
-
     fun iconFor(code: Int, isDay: Boolean): Int = when (code) {
         31 -> R.drawable.ic_weather_moon
         32, 36 -> R.drawable.ic_weather_sun
@@ -56,6 +55,9 @@ object WeatherIcons {
 /**
  * Рисунок фазы луны: светлый диск + тень терминатора.
  * Без аллокаций в onDraw. waxing = растущая (свет справа).
+ * ИСПРАВЛЕНО: у серпа тень-полуэллипс бралась с НЕ той стороны,
+ * из-за чего серп рисовался половиной диска. Теперь сторона совпадает
+ * со светлой половиной, и серп вырезается правильно.
  */
 class MoonPhaseView @JvmOverloads constructor(
     context: Context,
@@ -110,14 +112,15 @@ class MoonPhaseView @JvmOverloads constructor(
         val termR = r * kotlin.math.abs(1f - 2f * k)
         oval.set(cx - termR, cy - r, cx + termR, cy + r)
         if (k > 0.5f) {
-            // Выпуклая луна: добавляем эллипс к светлой половине
+            // Выпуклая луна: добавляем эллипс с противоположной стороны
             if (waxing) path.addArc(oval, -90f, -180f) else path.addArc(oval, 90f, -180f)
             canvas.drawPath(path, litPaint)
         } else {
-            // Серп: светлая половина, потом тень эллипсом поверх
+            // Серп: светлая половина, потом тень-полуэллипс ПОВЕРХ неё,
+            // с ТОЙ ЖЕ стороны (иначе тень не пересекает свет и серп не вырезается)
             canvas.drawPath(path, litPaint)
             path.reset()
-            if (waxing) path.addArc(oval, -90f, -180f) else path.addArc(oval, 90f, -180f)
+            if (waxing) path.addArc(oval, -90f, 180f) else path.addArc(oval, 90f, 180f)
             path.close()
             canvas.drawPath(path, darkPaint)
         }
