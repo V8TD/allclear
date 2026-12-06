@@ -1,20 +1,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <!-- капля -->
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Meteocons (MIT): капля (точка росы) -->
     <path
-        android:pathData="M10,4.2l4.2,4.2a6,6 0 1 1 -8.4,0Z"
+        android:pathData="M64.501 37.635c5.19 7.86 9.415 14.303 12.432 20.02C80.259 63.962 82 69.172 82 74.175 82 84.052 74.138 92 64.5 92 54.864 92 47 84.028 47 74.175c0-4.99 1.74-10.194 5.067-16.501 3.017-5.719 7.242-12.168 12.434-20.04Z"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000" />
-    <!-- градус -->
-    <path
-        android:pathData="M16.4,6a1.7,1.7 0 1 0 3.4,0a1.7,1.7 0 1 0 -3.4,0"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.5"
+        android:strokeWidth="5"
         android:fillColor="#00000000" />
 </vector>
