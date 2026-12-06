@@ -3,7 +3,7 @@
     android:height="24dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Meteocons (MIT), monochrome: барометр со стрелкой-противовесом -->
+    <!-- Полный круг шкалы + стрелка с противовесом -->
     <path
         android:pathData="M25.5 64a38.5 38.5 0 1 0 77 0a38.5 38.5 0 1 0 -77 0"
         android:strokeColor="#FFFFFFFF"
