@@ -3,20 +3,21 @@
     android:height="24dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Полный круг шкалы + стрелка с противовесом -->
+    <!-- WM8: прибор; полный круг, стрелка, центральное кольцо -->
     <path
-        android:pathData="M25.5 64a38.5 38.5 0 1 0 77 0a38.5 38.5 0 1 0 -77 0"
+        android:pathData="M28 64a36 36 0 1 0 72 0a36 36 0 1 0 -72 0"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4"
+        android:strokeWidth="6"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M64 33v9M42.08 42.08l6.364 6.364M85.92 42.08l-6.364 6.364M95 64h-9M79.556 79.556l6.364 6.364M48.444 79.556L42.08 85.92M42 64h-9"
+        android:pathData="M64 64L82 46"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4"
+        android:strokeWidth="6"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M80.97 47.03a2 2 0 0 0-2.828 0L65.827 59.343a5.001 5.001 0 0 0-6.483 6.483l-1.708 1.709a2 2 0 0 0 2.828 2.828l1.709-1.708a5.001 5.001 0 0 0 6.483-6.483L80.97 49.858a2 2 0 0 0 0-2.829M61.88 66.12a3 3 0 1 0 4.242-4.242 3 3 0 0 0-4.242 4.242"
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd" />
+        android:pathData="M64 59a5 5 0 1 0 0 10a5 5 0 1 0 0-10"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4"
+        android:fillColor="#00000000" />
 </vector>
