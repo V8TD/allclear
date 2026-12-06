@@ -3,7 +3,7 @@
     android:height="24dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Наша отрисовка: горы + волны в нижней четверти гор (обрезаны по силуэту) -->
+    <!-- Наши горы; волна одной плавной синусоидой в нижней четверти, обрезана по силуэту -->
     <path
         android:pathData="M18 96L48 40l14 24 16-16 30 48Z"
         android:strokeColor="#FFFFFFFF"
@@ -13,13 +13,7 @@
     <group>
         <clip-path android:pathData="M18 96L48 40l14 24 16-16 30 48Z" />
         <path
-            android:pathData="M10 84q6-5 12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="4"
-            android:strokeLineCap="round"
-            android:fillColor="#00000000" />
-        <path
-            android:pathData="M10 92q6-5 12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0"
+            android:pathData="M10 88C18 80 26 80 34 88S50 96 58 88S74 80 82 88S98 96 106 88S122 80 130 88"
             android:strokeColor="#FFFFFFFF"
             android:strokeWidth="4"
             android:strokeLineCap="round"
