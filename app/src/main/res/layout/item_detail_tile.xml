@@ -31,11 +31,11 @@
 
     <ImageView
         android:id="@+id/tileIcon"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
-        android:alpha="0.7"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_marginStart="8dp"
+        android:alpha="0.9"
         android:importantForAccessibility="no"
         android:src="@drawable/ic_weather_na"
         android:tint="@color/white" />
-
 </LinearLayout>
