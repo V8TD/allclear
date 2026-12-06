@@ -3,14 +3,15 @@
     android:height="24dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Meteocons (MIT): капля; волна внутри добавлена нами, % убран -->
+    <!-- Капля уже в середине/верху, фигурная; волна слева ниже, справа выше -->
     <path
-        android:pathData="M64.501 37.635c5.19 7.86 9.415 14.303 12.432 20.02C80.259 63.962 82 69.172 82 74.175 82 84.052 74.138 92 64.5 92 54.864 92 47 84.028 47 74.175c0-4.99 1.74-10.194 5.067-16.501 3.017-5.719 7.242-12.168 12.434-20.04Z"
+        android:pathData="M64 30C59 42 54 50 52 60C50 66 49 72 49 78C49 89 56 97 64 97C72 97 79 89 79 78C79 72 78 66 76 60C74 50 69 42 64 30Z"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="5"
+        android:strokeLineJoin="round"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M54 78q5-4 10 0t10 0"
+        android:pathData="M52 84C58 88 62 86 66 82C70 78 74 76 78 74"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="4"
         android:strokeLineCap="round"
