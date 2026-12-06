@@ -3,16 +3,16 @@
     android:height="24dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Часы; стрелки 10:10 -->
+    <!-- WM8: часы; стрелки 10:10 -->
     <path
-        android:pathData="M26 64a38 38 0 1 0 76 0a38 38 0 1 0 -76 0"
+        android:pathData="M28 64a36 36 0 1 0 72 0a36 36 0 1 0 -72 0"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
+        android:strokeWidth="6"
         android:fillColor="#00000000" />
     <path
         android:pathData="M64 64L52 57M64 64L81 54"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
+        android:strokeWidth="6"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
 </vector>
