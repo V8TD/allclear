@@ -1,35 +1,24 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <!-- горизонт -->
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Meteocons (MIT): восход, солнце обрезано горизонтом -->
     <path
-        android:pathData="M3,14h18"
+        android:pathData="M37 92h16.746a6 6 0 0 0 3.95-1.484l4.329-3.787a3 3 0 0 1 3.95 0l4.328 3.787A6 6 0 0 0 74.254 92H91"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
+        android:strokeWidth="5"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
-    <!-- половинка солнца -->
-    <path
-        android:pathData="M8,14a4,4 0 0 1 8,0"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <!-- лучи -->
-    <path
-        android:pathData="M12,6v2M5.8,7.8l1.4,1.4M18.2,7.8l-1.4,1.4"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <!-- стрелка вверх -->
-    <path
-        android:pathData="M12,21v-4M9.5,19.5L12,17l2.5,2.5"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000" />
+    <group>
+        <clip-path android:pathData="M0 9h128v77H75.052a3 3 0 0 1-1.874-.657l-5.43-4.344a6 6 0 0 0-7.496 0l-5.43 4.344a3 3 0 0 1-1.874.657H0z" />
+        <path
+            android:pathData="M46 82a18 18 0 1 0 36 0a18 18 0 1 0 -36 0"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="5"
+            android:fillColor="#00000000" />
+        <path
+            android:pathData="M64 34a2 2 0 0 1 2 2v12a2 2 0 1 1-4 0V36a2 2 0 0 1 2-2M30.059 48.059a2 2 0 0 1 2.828 0l8.486 8.485a2 2 0 0 1-2.829 2.829l-8.485-8.486a2 2 0 0 1 0-2.828m67.882 0a2 2 0 0 1 0 2.828l-8.485 8.486a2 2 0 0 1-2.829-2.829l8.486-8.485a2 2 0 0 1 2.828 0M16 82a2 2 0 0 1 2-2h12a2 2 0 1 1 0 4H18a2 2 0 0 1-2-2m80 0a2 2 0 0 1 2-2h12a2 2 0 1 1 0 4H98a2 2 0 0 1-2-2m-54.627 22.627a2 2 0 0 1 0 2.829l-8.486 8.485a2 2 0 0 1-2.828-2.828l8.485-8.486a2 2 0 0 1 2.829 0m45.254 0a2 2 0 0 1 2.829 0l8.485 8.486a2 2 0 1 1-2.828 2.828l-8.486-8.485a2 2 0 0 1 0-2.829M64 114a2 2 0 0 1 2 2v12a2 2 0 1 1-4 0v-12a2 2 0 0 1 2-2"
+            android:fillColor="#FFFFFFFF" />
+    </group>
 </vector>
