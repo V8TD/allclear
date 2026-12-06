@@ -1,37 +1,22 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <!-- глобус -->
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Наша отрисовка в стиле Meteocons: глобус (часовой пояс) -->
     <path
-        android:pathData="M6.5,10a7.5,7.5 0 1 0 15,0a7.5,7.5 0 1 0 -15,0"
+        android:pathData="M26 64a38 38 0 1 0 76 0a38 38 0 1 0 -76 0"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.8"
-        android:fillColor="#00000000" />
-    <!-- меридиан -->
-    <path
-        android:pathData="M10.8,10a3.2,7.5 0 1 0 6.4,0a3.2,7.5 0 1 0 -6.4,0"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.5"
-        android:fillColor="#00000000" />
-    <!-- экватор -->
-    <path
-        android:pathData="M6.5,10h15"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.5"
-        android:fillColor="#00000000" />
-    <!-- часики рядом -->
-    <path
-        android:pathData="M2.5,18a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.6"
+        android:strokeWidth="5"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M6,16.2v1.8l1.3,0.9"
+        android:pathData="M64 26a24 38 0 0 0 0 76a24 38 0 0 0 0-76"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
+        android:strokeWidth="4"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M26 64h76"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4"
         android:fillColor="#00000000" />
 </vector>
