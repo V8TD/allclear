@@ -3,14 +3,14 @@
     android:height="24dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Та же капля, что влажность, но с точкой в центре вместо волны -->
+    <!-- Та же капля WM8, внутри точка -->
     <path
-        android:pathData="M64 30C59 42 54 50 52 60C50 66 49 72 49 78C49 89 56 97 64 97C72 97 79 89 79 78C79 72 78 66 76 60C74 50 69 42 64 30Z"
+        android:pathData="M64 26C59 39 48 55 46 72C45 76 45 78 45 80C45 90 54 98 64 98C74 98 83 90 83 80C83 78 83 76 82 72C80 55 69 39 64 26Z"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
+        android:strokeWidth="6"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M64 74a4 4 0 1 0 0 8a4 4 0 1 0 0-8"
+        android:pathData="M64 74a5 5 0 1 0 0 10a5 5 0 1 0 0-10"
         android:fillColor="#FFFFFFFF" />
 </vector>
