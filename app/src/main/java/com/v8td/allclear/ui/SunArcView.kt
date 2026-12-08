@@ -15,9 +15,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Дуга солнца как в WM8: парабола от восхода до заката.
- * ОСВЕЩЕНИЕ: световой купол (градиент) под дугой; пройденная часть дуги
- * сплошная, оставшаяся пунктирная; у точки тёплый ореол и лучики.
+ * Дуга солнца как в WM8: парабола от восхода (слева) до заката (справа).
+ * Световой купол под дугой — ПРИГЛУШЁННЫЙ; пройденный путь сплошной,
+ * оставшийся пунктиром; у точки мягкий ореол и лучики.
+ * Времена восхода/заката — ВНУТРИ арки у краёв.
  * Ночью купол холодный и едва заметный. Статична между привязками данных.
  */
 class SunArcView @JvmOverloads constructor(
@@ -58,7 +59,7 @@ class SunArcView @JvmOverloads constructor(
         rayPaint.strokeWidth = 1.6f * d
         rayPaint.strokeCap = Paint.Cap.ROUND
         glowPaint.style = Paint.Style.FILL
-        textPaint.textSize = 11f * d
+        textPaint.textSize = 10.5f * d
         textPaint.color = 0xFFB0BEC5.toInt()
     }
 
@@ -77,7 +78,7 @@ class SunArcView @JvmOverloads constructor(
 
         val left = 8f * d
         val right = w - 8f * d
-        val baseY = h - 18f * d
+        val baseY = h - 10f * d
         val topY = 6f * d
         val ctrlX = w / 2f
         val ctrlY = 2f * topY - baseY
@@ -90,14 +91,14 @@ class SunArcView @JvmOverloads constructor(
         val y = mt * mt * baseY + 2f * mt * t * ctrlY + t * t * baseY
         val day = now in sunrise..sunset
 
-        // Световой купол под параболой (градиент сверху вниз).
+        // Приглушённый световой купол под параболой.
         val dk = "$w,$h,$day"
         if (dk != domeKey) {
             domeKey = dk
             domePaint.shader = LinearGradient(
                 0f, topY, 0f, baseY,
-                if (day) intArrayOf(0x33FFD54F, 0x1AFFD54F, 0x0AFFD54F)
-                else intArrayOf(0x1AB0BEC5, 0x08B0BEC5, 0x00B0BEC5),
+                if (day) intArrayOf(0x1FFFD54F, 0x10FFD54F, 0x05FFD54F)
+                else intArrayOf(0x10B0BEC5, 0x05B0BEC5, 0x00B0BEC5),
                 floatArrayOf(0f, 0.6f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -108,7 +109,7 @@ class SunArcView @JvmOverloads constructor(
         domePath.close()
         canvas.drawPath(domePath, domePaint)
 
-        // Пройденная часть — сплошная; оставшаяся — пунктир (де Кастельжо).
+        // Пройденный путь — сплошной; остаток — пунктир (де Кастельжо).
         val q1x = left + (ctrlX - left) * t
         val q1y = baseY + (ctrlY - baseY) * t
         val r1x = ctrlX + (right - ctrlX) * t
@@ -122,19 +123,19 @@ class SunArcView @JvmOverloads constructor(
         dashPath.quadTo(r1x, r1y, right, baseY)
         canvas.drawPath(dashPath, arcDashPaint)
 
-        // Ореол у точки. 0x80FFEB3B > Int.MAX_VALUE → обязательно .toInt().
+        // Мягкий ореол у точки. 0x59FFEB3B < Int.MAX_VALUE, но .toInt() для единообразия.
         val gk = "$x,$y,$day"
         if (gk != glowKey) {
             glowKey = gk
             glowPaint.shader = RadialGradient(
-                x, y, 13f * d,
-                if (day) intArrayOf(0x80FFEB3B.toInt(), 0x33FFEB3B, 0x00FFEB3B)
-                else intArrayOf(0x40ECEFF1, 0x00ECEFF1),
+                x, y, 12f * d,
+                if (day) intArrayOf(0x59FFEB3B, 0x26FFEB3B, 0x00FFEB3B)
+                else intArrayOf(0x30ECEFF1, 0x00ECEFF1),
                 if (day) floatArrayOf(0f, 0.5f, 1f) else floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
-        canvas.drawCircle(x, y, 13f * d, glowPaint)
+        canvas.drawCircle(x, y, 12f * d, glowPaint)
 
         dotPaint.color = if (day) 0xFFFFEB3B.toInt() else 0xFFECEFF1.toInt()
         if (day) {
@@ -152,9 +153,10 @@ class SunArcView @JvmOverloads constructor(
         }
         canvas.drawCircle(x, y, 5f * d, dotPaint)
 
+        // Времена ВНУТРИ арки у краёв: восход слева, закат справа.
         textPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(WeatherFormat.time(sunrise), left, h - 4f * d, textPaint)
+        canvas.drawText(WeatherFormat.time(sunrise), left + 26f * d, baseY - 5f * d, textPaint)
         textPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText(WeatherFormat.time(sunset), right, h - 4f * d, textPaint)
+        canvas.drawText(WeatherFormat.time(sunset), right - 26f * d, baseY - 5f * d, textPaint)
     }
 }
