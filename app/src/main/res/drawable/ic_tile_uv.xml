@@ -1,17 +1,17 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="128"
-    android:viewportHeight="128">
-    <!-- WM8: залитый диск, лучи-черточки, буквы UV внутри (крупнее) -->
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- UV_01: залитый диск, буквы вырезаны (крупнее), лучи-черточки -->
     <path
-        android:pathData="M64 28v8M64 84v8M32 60h6M90 60h6M37 33l7 7M84 80l7 7M91 33l-7 7M44 80l-7 7"
+        android:pathData="M36 3.6v8.4M36 60v8.4M3.6 36h8.4M60 36h8.4M13.1 13.1l5.9 5.9M53 53l5.9 5.9M58.9 13.1L53 19M19 53l-5.9 5.9"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
+        android:strokeWidth="4.8"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M42 60a22 22 0 1 0 44 0a22 22 0 1 0 -44 0ZM48 51h5.5v9c0 3 1.8 4.6 4.5 4.6s4.5-1.6 4.5-4.6V51H68v9c0 6-4.6 10-10 10s-10-4-10-10ZM69 51h5l3 11 3-11h5l-6.5 19h-4.5Z"
+        android:pathData="M36 17.8a18.2 18.2 0 1 0 0 36.4a18.2 18.2 0 1 0 0-36.4ZM21.84 29.04v8.64a6.96 6.96 0 0 0 13.92 0v-8.64h-3.36v8.64a3.6 3.6 0 0 1-7.2 0v-8.64ZM36.9 29.04h3.2l2.2 8.4 2.2-8.4h3.2l-3.8 14.4h-3.2Z"
         android:fillColor="#FFFFFFFF"
         android:fillType="evenOdd" />
 </vector>
