@@ -1,16 +1,17 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="128"
-    android:viewportHeight="128">
-    <!-- Та же капля WM8, внутри точка -->
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- Капля + точка (термометр+капли — вариант на потом) -->
     <path
-        android:pathData="M64 26C59 39 48 55 46 72C45 76 45 78 45 80C45 90 54 98 64 98C74 98 83 90 83 80C83 78 83 76 82 72C80 55 69 39 64 26Z"
+        android:pathData="M36 5.2C22 21.6 11.9 33 11.9 44.3a24.1 24.1 0 0 0 48.2 0C60.1 33 50 21.6 36 5.2Z"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="6"
-        android:strokeLineJoin="round"
+        android:strokeWidth="4.8"
+        android:strokeLineJoin="miter"
+        android:strokeMiterLimit="10"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M64 74a5 5 0 1 0 0 10a5 5 0 1 0 0-10"
+        android:pathData="M36 38.8a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11"
         android:fillColor="#FFFFFFFF" />
 </vector>
