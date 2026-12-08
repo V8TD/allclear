@@ -122,13 +122,13 @@ class SunArcView @JvmOverloads constructor(
         dashPath.quadTo(r1x, r1y, right, baseY)
         canvas.drawPath(dashPath, arcDashPaint)
 
-        // Ореол у точки.
+        // Ореол у точки. 0x80FFEB3B > Int.MAX_VALUE → обязательно .toInt().
         val gk = "$x,$y,$day"
         if (gk != glowKey) {
             glowKey = gk
             glowPaint.shader = RadialGradient(
                 x, y, 13f * d,
-                if (day) intArrayOf(0x80FFEB3B, 0x33FFEB3B, 0x00FFEB3B)
+                if (day) intArrayOf(0x80FFEB3B.toInt(), 0x33FFEB3B, 0x00FFEB3B)
                 else intArrayOf(0x40ECEFF1, 0x00ECEFF1),
                 if (day) floatArrayOf(0f, 0.5f, 1f) else floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
