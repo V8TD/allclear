@@ -1,22 +1,28 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="128"
-    android:viewportHeight="128">
-    <!-- Горы + одна плавная синусоида в нижней четверти, обрезана по силуэту -->
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- Atlitude как одобрено; волна доведена до целого полупериода без хвоста -->
     <path
-        android:pathData="M18 96L48 40l14 24 16-16 30 48Z"
+        android:pathData="M8.5 55.2L28 11l17 37.9"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="6"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
-    <group>
-        <clip-path android:pathData="M18 96L48 40l14 24 16-16 30 48Z" />
-        <path
-            android:pathData="M10 88C18 80 26 80 34 88S50 96 58 88S74 80 82 88S98 96 106 88S122 80 130 88"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="5"
-            android:strokeLineCap="round"
-            android:fillColor="#00000000" />
-    </group>
+    <path
+        android:pathData="M39.2 36.4L47.5 21l16 33.4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M4.5 57c7.33-4.5 14.67-4.5 22 0s14.67 4.5 22 0s14.67-4.5 22 0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>
