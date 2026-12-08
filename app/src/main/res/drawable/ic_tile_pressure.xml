@@ -1,23 +1,30 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="128"
-    android:viewportHeight="128">
-    <!-- WM8: прибор; полный круг, стрелка, центральное кольцо -->
-    <path
-        android:pathData="M28 64a36 36 0 1 0 72 0a36 36 0 1 0 -72 0"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="6"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M64 64L82 46"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="6"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M64 59a5 5 0 1 0 0 10a5 5 0 1 0 0-10"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4"
-        android:fillColor="#00000000" />
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- Дуга WM8 (Alt_pressure), кольцо + стрелка -->
+    <group
+        android:scaleX="1.12"
+        android:scaleY="1.12"
+        android:pivotX="36"
+        android:pivotY="40">
+        <path
+            android:pathData="M12.7 63.6a31 31 0 1 1 46.6 0"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="4.29"
+            android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+        <path
+            android:pathData="M36 37.8a5.2 5.2 0 1 0 0 10.4a5.2 5.2 0 1 0 0-10.4"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="4.29"
+            android:fillColor="#00000000" />
+        <path
+            android:pathData="M38.8 38.6L46.1 27.4"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="4.29"
+            android:strokeLineCap="round"
+            android:fillColor="#00000000" />
+    </group>
 </vector>
