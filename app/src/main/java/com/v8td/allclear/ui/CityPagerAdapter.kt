@@ -33,8 +33,9 @@ import kotlin.math.roundToInt
 /**
  * Страницы городов. ДВА СЛОЯ + КРЮКИ + УМНАЯ ШАПКА + настраиваемая мини-строка.
  * БЛОК C: в ленты передаются ветер/направление/мм; у колонок-маркеров
- * восхода/заката значения осадков/ветра берутся из ближайшего часа
- * (чтобы зонтик/столбик/мм/ветер были заполнены, а не прочерки).
+ * восхода/заката значения осадков/ветра берутся из ближайшего часа.
+ * СУТКИ+: маркеры восхода/заката строятся по ВСЕМ суткам прогноза,
+ * попадающим в 24-часовое окно (завтрашний восход виден сразу).
  * DeckScrollView в покое пропускает касания к мини-плашкам (удержание=выбор).
  */
 class CityPagerAdapter(
@@ -86,6 +87,7 @@ class CityPagerAdapter(
     }
 
     override fun getItemCount(): Int = cities.size
+
     override fun getItemId(position: Int): Long = cities[position].id.hashCode().toLong()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
@@ -131,10 +133,19 @@ class CityPagerAdapter(
         val end = hours.last().time
         val points = ArrayList<Triple<Long, Int, HourlyForecast?>>()
         for (h in hours) points.add(Triple(h.time, 0, h))
-        if (data.sunrise in start..end) points.add(Triple(data.sunrise, 1, null))
-        if (data.sunset in start..end && data.sunset > data.sunrise) {
-            points.add(Triple(data.sunset, 2, null))
+        // Маркеры: сегодня (data.sunrise/sunset) + все сутки прогноза в окне.
+        val marks = ArrayList<Pair<Long, Int>>()
+        if (data.sunrise in start..end) marks.add(data.sunrise to 1)
+        if (data.sunset in start..end && data.sunset > data.sunrise) marks.add(data.sunset to 2)
+        for (d in data.dailyForecast) {
+            if (d.sunrise > 0L && d.sunrise in start..end &&
+                marks.none { it.first == d.sunrise }
+            ) marks.add(d.sunrise to 1)
+            if (d.sunset > 0L && d.sunset in start..end && d.sunset > d.sunrise &&
+                marks.none { it.first == d.sunset }
+            ) marks.add(d.sunset to 2)
         }
+        for ((t, m) in marks) points.add(Triple(t, m, null))
         points.sortBy { it.first }
         val result = ArrayList<HourlyColumn>(points.size)
         var lastCode = hours.first().conditionCode
@@ -146,7 +157,7 @@ class CityPagerAdapter(
             // У маркеров — данные ближайшего часа (зонтик/столбик/мм/ветер заполнены).
             val near = h ?: nearestHour(points, idx)
             val iconRes = if (h != null) WeatherIcons.iconFor(code, h.isDay)
-                else WeatherIcons.iconFor(code, marker == 1)
+            else WeatherIcons.iconFor(code, marker == 1)
             result.add(
                 HourlyColumn(
                     time = if (idx == 0 && marker == 0) context.getString(R.string.now)
@@ -215,7 +226,6 @@ class CityPagerAdapter(
         private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
         private var lastData: WeatherData? = null
         private var statusInset = 0
-
         private val miniTiles = arrayOf(
             binding.miniTile0, binding.miniTile1, binding.miniTile2, binding.miniTile3
         )
@@ -615,7 +625,7 @@ class CityPagerAdapter(
             tilesAdapter.submit(data)
             bindAstronomy(data)
             val asOfTime = if (data.observationTime > 0) data.observationTime
-                else System.currentTimeMillis()
+            else System.currentTimeMillis()
             b.textAsOf.text = context.getString(
                 R.string.as_of,
                 WeatherFormat.shortDate(asOfTime) + ", " + WeatherFormat.time(asOfTime)
