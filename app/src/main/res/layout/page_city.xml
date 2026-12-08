@@ -8,8 +8,9 @@
 Мини-строка: 4 матовые скруглённые плашки; УДЕРЖАНИЕ = выбор показателя.
 УМНАЯ ШАПКА: высота растёт под фактический текст+мини-строку при любом шрифте.
 ЛЕНТЫ: наполнение почасовой как в WM8; ежедневная чистая WM8 + % капля.
-АСТРОНОМИЯ: ДВЕ ПОЛОВИНЫ — слева крупная луна (фото+тень фазы)+фаза+долгота дня;
-справа горбатый полукруг солнца (купол, сплошной/пунктир, времена у ножек внутри). -->
+АСТРОНОМИЯ: ДВЕ ПОЛОВИНЫ — слева «Новолуние» НАД крупной луной (110dp);
+справа «Долгота дня» НАД полукругом солнца (купол, сплошной/пунктир,
+времена у ножек внутри, запас у краёв, пробег ~2 с). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pageRoot"
     android:layout_width="match_parent"
@@ -396,7 +397,7 @@
                     android:overScrollMode="never" />
             </LinearLayout>
 
-            <!-- Карточка: астрономия. ДВЕ ПОЛОВИНЫ: луна слева, полукруг солнца справа. -->
+            <!-- Карточка: астрономия. Фаза НАД луной, долгота дня НАД аркой. -->
             <LinearLayout
                 android:id="@+id/cardAstronomy"
                 android:layout_width="match_parent"
@@ -418,7 +419,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:gravity="center_vertical"
+                    android:gravity="bottom"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -428,35 +429,42 @@
                         android:gravity="center_horizontal"
                         android:orientation="vertical">
 
-                        <com.v8td.allclear.ui.MoonPhaseView
-                            android:id="@+id/moonView"
-                            android:layout_width="100dp"
-                            android:layout_height="100dp" />
-
                         <TextView
                             android:id="@+id/textMoonPhase"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginBottom="6dp"
                             android:gravity="center"
                             android:textColor="@color/white"
                             android:textSize="16sp" />
+
+                        <com.v8td.allclear.ui.MoonPhaseView
+                            android:id="@+id/moonView"
+                            android:layout_width="110dp"
+                            android:layout_height="110dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
 
                         <TextView
                             android:id="@+id/textDayLength"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
+                            android:layout_marginBottom="6dp"
                             android:gravity="center"
                             android:textAppearance="@style/TextAppearance.AllClear.TileLabel" />
-                    </LinearLayout>
 
-                    <com.v8td.allclear.ui.SunArcView
-                        android:id="@+id/sunArcView"
-                        android:layout_width="0dp"
-                        android:layout_height="120dp"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1" />
+                        <com.v8td.allclear.ui.SunArcView
+                            android:id="@+id/sunArcView"
+                            android:layout_width="match_parent"
+                            android:layout_height="120dp" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 
