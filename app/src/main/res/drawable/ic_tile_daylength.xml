@@ -1,18 +1,22 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="128"
-    android:viewportHeight="128">
-    <!-- WM8: часы; стрелки 10:10 -->
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- Alt_clock: ось стрелок в центре круга, 10:10 -->
     <path
-        android:pathData="M28 64a36 36 0 1 0 72 0a36 36 0 1 0 -72 0"
+        android:pathData="M36 5a31 31 0 1 0 0 62a31 31 0 1 0 0-62"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="6"
+        android:strokeWidth="4.8"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M64 64L52 57M64 64L81 54"
+        android:pathData="M25.1 28.3L36 36L53.2 26.1"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="6"
+        android:strokeWidth="4.8"
         android:strokeLineCap="round"
+        android:strokeLineJoin="round"
         android:fillColor="#00000000" />
+    <path
+        android:pathData="M36 33.8a2.2 2.2 0 1 0 0 4.4a2.2 2.2 0 1 0 0-4.4"
+        android:fillColor="#FFFFFFFF" />
 </vector>
