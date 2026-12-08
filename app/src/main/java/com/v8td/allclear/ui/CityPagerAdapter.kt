@@ -1,6 +1,7 @@
 package com.v8td.allclear.ui
 
 import android.content.Context
+import android.graphics.Rect
 import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -34,8 +35,9 @@ import kotlin.math.roundToInt
  * Страницы городов. ДВА СЛОЯ + КРЮКИ + УМНАЯ ШАПКА + настраиваемая мини-строка.
  * БЛОК C: в ленты передаются ветер/направление/мм; у колонок-маркеров
  * восхода/заката значения осадков/ветра берутся из ближайшего часа.
- * СУТКИ+: маркеры восхода/заката строятся по ВСЕМ суткам прогноза,
- * попадающим в 24-часовое окно (завтрашний восход виден сразу).
+ * СУТКИ+: маркеры восхода/заката по всем суткам прогноза в 24-часовом окне.
+ * АСТРОНОМИЯ: две половины (луна слева, полукруг солнца справа);
+ * пробег солнца при возврате карточки в поле зрения и при смене города.
  * DeckScrollView в покое пропускает касания к мини-плашкам (удержание=выбор).
  */
 class CityPagerAdapter(
@@ -77,6 +79,7 @@ class CityPagerAdapter(
             holder.binding.sceneView.setRunning(live)
             holder.binding.hourlyStrip.setAnimating(live)
             holder.binding.dailyStrip.setAnimating(live)
+            if (live) holder.binding.sunArcView.replay()
         }
     }
 
@@ -154,7 +157,6 @@ class CityPagerAdapter(
             val temp = h?.temp ?: interpolatedTemp(points, idx)
             val code = h?.conditionCode ?: lastCode
             lastCode = code
-            // У маркеров — данные ближайшего часа (зонтик/столбик/мм/ветер заполнены).
             val near = h ?: nearestHour(points, idx)
             val iconRes = if (h != null) WeatherIcons.iconFor(code, h.isDay)
             else WeatherIcons.iconFor(code, marker == 1)
@@ -226,6 +228,8 @@ class CityPagerAdapter(
         private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
         private var lastData: WeatherData? = null
         private var statusInset = 0
+        private var astronomyWasVisible = false
+        private val visibleRect = Rect()
         private val miniTiles = arrayOf(
             binding.miniTile0, binding.miniTile1, binding.miniTile2, binding.miniTile3
         )
@@ -495,6 +499,16 @@ class CityPagerAdapter(
             }
         }
 
+        /** Пробег солнца, когда карточка «Астрономия» возвращается в поле зрения. */
+        private fun checkAstronomyVisibility() {
+            val card = binding.cardAstronomy
+            if (card.height <= 0) return
+            val vis = card.getGlobalVisibleRect(visibleRect) &&
+                visibleRect.height() > card.height / 3
+            if (vis && !astronomyWasVisible) binding.sunArcView.replay()
+            astronomyWasVisible = vis
+        }
+
         private fun setupScrollHaptics() {
             if (scrollListenersAttached) return
             scrollListenersAttached = true
@@ -544,6 +558,7 @@ class CityPagerAdapter(
                     if (isBottom && !bottomNotified) { haptic(); bottomNotified = true }
                     else if (!isBottom) bottomNotified = false
                     binding.sceneTouchZone.visibility = if (isTop) View.VISIBLE else View.GONE
+                    checkAstronomyVisibility()
                 }
             }
             attachHorizontal(binding.hourlyScroll, binding.hourlyHint, binding.hourlyStrip)
@@ -636,24 +651,19 @@ class CityPagerAdapter(
         private fun bindAstronomy(data: WeatherData?) {
             val b = binding
             if (data == null) {
-                b.textSunrise.text = WeatherFormat.DASH
-                b.textSunset.text = WeatherFormat.DASH
                 b.textDayLength.text = ""
                 b.textMoonPhase.text = WeatherFormat.moonPhaseName(context)
                 b.moonView.setPhase(WeatherFormat.moonIllumination(), waxing = true)
                 b.sunArcView.setSunTimes(0L, 0L)
                 return
             }
-            b.textSunrise.text = context.getString(R.string.sunrise) + " " +
-                WeatherFormat.time(data.sunrise)
-            b.textSunset.text = context.getString(R.string.sunset) + " " +
-                WeatherFormat.time(data.sunset)
             b.textDayLength.text = context.getString(R.string.day_length) + ": " +
                 WeatherFormat.dayLength(context, data.sunrise, data.sunset)
             b.textMoonPhase.text = WeatherFormat.moonPhaseName(context)
             val phaseIndex = WeatherFormat.moonPhaseIndex()
             b.moonView.setPhase(WeatherFormat.moonIllumination(), waxing = phaseIndex in 1..3)
             b.sunArcView.setSunTimes(data.sunrise, data.sunset)
+            b.sunArcView.replay()
         }
 
         private fun isDayNow(data: WeatherData): Boolean {
