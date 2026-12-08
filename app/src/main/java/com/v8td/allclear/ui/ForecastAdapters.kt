@@ -1,11 +1,15 @@
 package com.v8td.allclear.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import com.v8td.allclear.R
@@ -14,8 +18,6 @@ import com.v8td.allclear.util.WeatherFormat
 /**
  * Временный маппинг кодов Yahoo/Chronus на встроенные иконки-заглушки.
  * Полные наборы (0–47, Chronus-паки) — Этап 6.
- * Старые HourlyAdapter/DailyAdapter удалены: прогнозы рисуют ленты
- * HourlyStripView/DailyStripView (стиль WM8).
  */
 object WeatherIcons {
     fun iconFor(code: Int, isDay: Boolean): Int = when (code) {
@@ -32,11 +34,6 @@ object WeatherIcons {
         else -> R.drawable.ic_weather_na
     }
 
-    /**
-     * Краткое название группы погоды для колонки прогноза.
-     * Три состояния облачности различимы и помещаются без многоточий:
-     * Малооблачно (33/34) / Переменно (29/30/44) / Облачно (27/28).
-     */
     fun conditionName(context: Context, code: Int): String = when (code) {
         31, 32, 36 -> context.getString(R.string.cond_clear)
         33, 34 -> context.getString(R.string.cond_fair)
@@ -53,11 +50,11 @@ object WeatherIcons {
 }
 
 /**
- * Рисунок фазы луны: светлый диск + тень терминатора.
- * Без аллокаций в onDraw. waxing = растущая (свет справа).
- * ИСПРАВЛЕНО: у серпа тень-полуэллипс бралась с НЕ той стороны,
- * из-за чего серп рисовался половиной диска. Теперь сторона совпадает
- * со светлой половиной, и серп вырезается правильно.
+ * Фаза луны. Если в res есть drawable moon_photo (фото ПОЛНОЙ луны) —
+ * рисуем фото диска, поверх него тень терминатора (с пепельным светом)
+ * и потемнение по краю (limb). Без фото — прежний плоский рисунок.
+ * Серп вырезается с ТОЙ ЖЕ стороны, что и светлая половина (исправлено).
+ * Без аллокаций в onDraw при неизменном размере.
  */
 class MoonPhaseView @JvmOverloads constructor(
     context: Context,
@@ -70,15 +67,63 @@ class MoonPhaseView @JvmOverloads constructor(
     private val darkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#37474F")
     }
+    /** Тень поверх фото: не глухая, остаётся пепельный свет. */
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xEE1A222C.toInt()
+    }
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val limbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
+    private val clipCircle = Path()
     private val oval = RectF()
-    private var illumination = 0.5f   // 0..1
+    private val dst = RectF()
+    private var illumination = 0.5f
     private var waxing = true
+
+    private var photo: Bitmap? = null
+    private var photoChecked = false
+    private var limbKey = ""
 
     fun setPhase(illum: Double, waxing: Boolean) {
         this.illumination = illum.coerceIn(0.0, 1.0).toFloat()
         this.waxing = waxing
         invalidate()
+    }
+
+    private fun ensurePhoto(targetPx: Int) {
+        if (photoChecked || targetPx <= 0) return
+        photoChecked = true
+        val id = resources.getIdentifier("moon_photo", "drawable", context.packageName)
+        if (id == 0) return
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeResource(resources, id, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= targetPx &&
+                bounds.outHeight / (sample * 2) >= targetPx
+            ) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            photo = BitmapFactory.decodeResource(resources, id, opts)
+        } catch (e: Exception) {
+            photo = null
+        }
+    }
+
+    /** Светлая область: половина диска ± полуэллипс терминатора (evenOdd). */
+    private fun buildLitPath(cx: Float, cy: Float, r: Float, k: Float) {
+        path.reset()
+        path.fillType = Path.FillType.EVEN_ODD
+        oval.set(cx - r, cy - r, cx + r, cy + r)
+        if (waxing) path.addArc(oval, -90f, 180f) else path.addArc(oval, 90f, 180f)
+        path.close()
+        val termR = r * kotlin.math.abs(1f - 2f * k)
+        oval.set(cx - termR, cy - r, cx + termR, cy + r)
+        if (k > 0.5f) {
+            if (waxing) path.addArc(oval, -90f, -180f) else path.addArc(oval, 90f, -180f)
+        } else {
+            if (waxing) path.addArc(oval, -90f, 180f) else path.addArc(oval, 90f, 180f)
+        }
+        path.close()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -89,40 +134,59 @@ class MoonPhaseView @JvmOverloads constructor(
         val r = minOf(w, h) / 2f - 2f
         val cx = w / 2f
         val cy = h / 2f
-
-        // Тёмный диск целиком
-        canvas.drawCircle(cx, cy, r, darkPaint)
         val k = illumination
-        if (k <= 0.02f) return          // новолуние — всё тёмное
-        if (k >= 0.98f) {               // полнолуние — всё светлое
-            canvas.drawCircle(cx, cy, r, litPaint)
+
+        ensurePhoto((2f * r).toInt())
+        val bmp = photo
+        if (bmp != null) {
+            dst.set(cx - r, cy - r, cx + r, cy + r)
+            clipCircle.reset()
+            clipCircle.addCircle(cx, cy, r, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(clipCircle)
+            canvas.drawBitmap(bmp, null, dst, bitmapPaint)
+            canvas.restore()
+
+            val key = "$cx,$cy,$r"
+            if (key != limbKey) {
+                limbKey = key
+                limbPaint.shader = RadialGradient(
+                    cx, cy, r,
+                    intArrayOf(0x00000000, 0x00000000, 0x59000000),
+                    floatArrayOf(0f, 0.72f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawCircle(cx, cy, r, limbPaint)
+
+            if (k <= 0.02f) {
+                canvas.drawCircle(cx, cy, r, shadowPaint)
+            } else if (k < 0.98f) {
+                buildLitPath(cx, cy, r, k)
+                canvas.save()
+                canvas.clipOutPath(path)
+                canvas.drawCircle(cx, cy, r, shadowPaint)
+                canvas.restore()
+            }
             return
         }
 
-        // Светлая половина (справа у растущей, слева у убывающей)
-        path.reset()
-        oval.set(cx - r, cy - r, cx + r, cy + r)
-        if (waxing) {
-            path.addArc(oval, -90f, 180f)   // правая половина
-        } else {
-            path.addArc(oval, 90f, 180f)    // левая половина
+        // Плоский fallback (без фото).
+        canvas.drawCircle(cx, cy, r, darkPaint)
+        if (k <= 0.02f) return
+        if (k >= 0.98f) {
+            canvas.drawCircle(cx, cy, r, litPaint)
+            return
         }
+        buildLitPath(cx, cy, r, k)
+        canvas.drawPath(path, litPaint)
+    }
 
-        // Терминатор — полуэллипс; ширина зависит от освещённости
-        val termR = r * kotlin.math.abs(1f - 2f * k)
-        oval.set(cx - termR, cy - r, cx + termR, cy + r)
-        if (k > 0.5f) {
-            // Выпуклая луна: добавляем эллипс с противоположной стороны
-            if (waxing) path.addArc(oval, -90f, -180f) else path.addArc(oval, 90f, -180f)
-            canvas.drawPath(path, litPaint)
-        } else {
-            // Серп: светлая половина, потом тень-полуэллипс ПОВЕРХ неё,
-            // с ТОЙ ЖЕ стороны (иначе тень не пересекает свет и серп не вырезается)
-            canvas.drawPath(path, litPaint)
-            path.reset()
-            if (waxing) path.addArc(oval, -90f, 180f) else path.addArc(oval, 90f, 180f)
-            path.close()
-            canvas.drawPath(path, darkPaint)
-        }
+    override fun onDetachedFromWindow() {
+        photo?.recycle()
+        photo = null
+        photoChecked = false
+        limbKey = ""
+        super.onDetachedFromWindow()
     }
 }
