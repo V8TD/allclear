@@ -1,30 +1,34 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="128"
-    android:viewportHeight="128">
-    <!-- WM8 + правка: солнце на 3/4, треугольник вверх с просветом -->
-    <path
-        android:pathData="M28 88H100"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="6"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- Окружность продлена до горизонта; лучи и стрелка как одобрено -->
     <group>
-        <clip-path android:pathData="M0 0h128v88H0z" />
+        <clip-path android:pathData="M0 0h72v38.5H0z" />
         <path
-            android:pathData="M46 79a18 18 0 1 0 36 0a18 18 0 1 0 -36 0"
+            android:pathData="M36 16.2a15.8 15.8 0 1 0 0 31.6a15.8 15.8 0 1 0 0-31.6"
             android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="6"
-            android:fillColor="#00000000" />
-        <path
-            android:pathData="M64 55v-8M51 66l-6-6M77 66l6-6"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="5"
-            android:strokeLineCap="round"
+            android:strokeWidth="4.8"
             android:fillColor="#00000000" />
     </group>
     <path
-        android:pathData="M64 94L74 106H54Z"
-        android:fillColor="#FFFFFFFF" />
+        android:pathData="M36 4.5v8.4M13.1 14l5.9 5.9M58.9 14L53 19.9"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M4 38.5h64"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M36 66.5v-19M26.5 56L36 46.5 45.5 56"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>
