@@ -19,11 +19,12 @@ import kotlin.math.sin
 /**
  * ПОЛУКРУГ солнца (правая половина карточки «Астрономия»), как в WM8.
  * Горбатая дуга-полукруг на двух ножках: восход слева, закат справа.
- * Приглушённый световой купол под дугой; пройденный путь сплошной,
- * оставшийся пунктиром; у точки мягкий ореол и лучики.
- * Времена восхода/заката — ВНУТРИ арки у ножек.
- * ОДНОРАЗОВЫЙ ПРОБЕГ: replay() прогоняет солнце от восхода до текущего
- * положения (~0.9 с, замедление), затем статика. Батарею не расходует.
+ * Положение солнца отображается с запасом 6%..94% дуги — у краёв всегда
+ * остаётся расстояние до ножек (как у WM8), солнце не «упирается».
+ * Приглушённый световой купол; пройденный путь сплошной, остаток пунктиром;
+ * у точки мягкий ореол и лучики. Времена — шрифтом значений плиток, внутри
+ * арки у ножек, сдвинуты к центру (солнце их не перекрывает).
+ * ОДНОРАЗОВЫЙ ПРОБЕГ ~2 с (замедлен вдвое+), затем статика.
  */
 class SunArcView @JvmOverloads constructor(
     context: Context,
@@ -65,8 +66,9 @@ class SunArcView @JvmOverloads constructor(
         rayPaint.strokeWidth = 1.6f * d
         rayPaint.strokeCap = Paint.Cap.ROUND
         glowPaint.style = Paint.Style.FILL
-        textPaint.textSize = 10.5f * d
-        textPaint.color = 0xFFB0BEC5.toInt()
+        // Шрифт как у значений плиток: белый, крупный.
+        textPaint.textSize = 18f * d
+        textPaint.color = 0xFFECEFF1.toInt()
     }
 
     fun setSunTimes(riseMs: Long, setMs: Long) {
@@ -75,7 +77,7 @@ class SunArcView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** Одноразовый пробег солнца от восхода до текущего положения. */
+    /** Одноразовый пробег солнца от восхода до текущего положения (~2 с). */
     fun replay() {
         if (sunrise <= 0L || sunset <= sunrise) return
         animStart = SystemClock.uptimeMillis()
@@ -101,11 +103,13 @@ class SunArcView @JvmOverloads constructor(
         val targetT = ((now - sunrise).toDouble() / (sunset - sunrise).toDouble())
             .coerceIn(0.0, 1.0).toFloat()
         val displayT = if (animating) {
-            val k = ((SystemClock.uptimeMillis() - animStart) / 900f).coerceIn(0f, 1f)
+            val k = ((SystemClock.uptimeMillis() - animStart) / 2000f).coerceIn(0f, 1f)
             if (k >= 1f) animating = false
             val ease = 1f - (1f - k) * (1f - k) * (1f - k)
             targetT * ease
         } else targetT
+        // Запас у краёв: солнце ходит в пределах 6%..94% дуги.
+        val sunT = 0.06f + 0.88f * displayT
         val day = now in sunrise..sunset
 
         // Приглушённый световой купол под полукругом.
@@ -126,11 +130,11 @@ class SunArcView @JvmOverloads constructor(
         canvas.drawPath(domePath, domePaint)
 
         // Пройденный путь — сплошной; остаток — пунктир.
-        if (displayT > 0f) canvas.drawArc(arcRect, 180f, 180f * displayT, false, arcSolidPaint)
-        if (displayT < 1f) canvas.drawArc(arcRect, 180f + 180f * displayT, 180f * (1f - displayT), false, arcDashPaint)
+        if (sunT > 0f) canvas.drawArc(arcRect, 180f, 180f * sunT, false, arcSolidPaint)
+        if (sunT < 1f) canvas.drawArc(arcRect, 180f + 180f * sunT, 180f * (1f - sunT), false, arcDashPaint)
 
-        // Точка солнца на полукруге.
-        val ang = Math.toRadians((180f + 180f * displayT).toDouble())
+        // Точка солнца на полукруге (с запасом у краёв).
+        val ang = Math.toRadians((180f + 180f * sunT).toDouble())
         val x = cx + (r * cos(ang)).toFloat()
         val y = baseY + (r * sin(ang)).toFloat()
 
@@ -163,11 +167,11 @@ class SunArcView @JvmOverloads constructor(
         }
         canvas.drawCircle(x, y, 5f * d, dotPaint)
 
-        // Времена ВНУТРИ арки у ножек: восход слева, закат справа.
+        // Времена ВНУТРИ арки у ножек, сдвинуты к центру (солнце не перекрывает).
         textPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(WeatherFormat.time(sunrise), cx - r + 10f * d, baseY - 6f * d, textPaint)
+        canvas.drawText(WeatherFormat.time(sunrise), cx - r + 26f * d, baseY - 6f * d, textPaint)
         textPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText(WeatherFormat.time(sunset), cx + r - 10f * d, baseY - 6f * d, textPaint)
+        canvas.drawText(WeatherFormat.time(sunset), cx + r - 26f * d, baseY - 6f * d, textPaint)
 
         if (animating) postInvalidateOnAnimation()
     }
