@@ -7,8 +7,9 @@ import java.util.TimeZone
 
 /**
  * Open-Meteo (основной). Цепочка 16→7 НЕ тронута.
- * БЛОК C: добавлены переменные ветра/направления/мм по часам и дням.
+ * БЛОК C: переменные ветра/направления/мм по часам и дням.
  * ПЛИТКИ +5: часовой пояс (utc_offset_seconds) и высота (elevation, метры).
+ * СУТКИ+: восход/закат по дням (для маркеров суточной ленты).
  */
 class OpenMeteoProvider : BaseWeatherProvider() {
 
@@ -65,7 +66,6 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val current = json.getJSONObject("current")
         val hourly = json.getJSONObject("hourly")
         val daily = json.getJSONObject("daily")
-        // ПЛИТКИ +5: пояс города (может быть отрицательным) и высота ячейки модели.
         val utcOffsetSec = json.optInt("utc_offset_seconds", Int.MIN_VALUE)
             .let { if (it == Int.MIN_VALUE) null else it }
         val elevation = json.optDoubleOrNull("elevation")
@@ -136,6 +136,10 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         val dailyMm = daily.optJSONArray("precipitation_sum")
         val dailyList = mutableListOf<DailyForecast>()
         for (i in 0 until dailyDates.length()) {
+            val dSunrise = if (sunriseArr != null && i < sunriseArr.length() && !sunriseArr.isNull(i))
+                parseLocalIso(sunriseArr.getString(i), offsetMs) else 0L
+            val dSunset = if (sunsetArr != null && i < sunsetArr.length() && !sunsetArr.isNull(i))
+                parseLocalIso(sunsetArr.getString(i), offsetMs) else 0L
             dailyList.add(
                 DailyForecast(
                     date = parseLocalDate(dailyDates.getString(i), offsetMs),
@@ -151,7 +155,9 @@ class OpenMeteoProvider : BaseWeatherProvider() {
                     },
                     precipMm = dailyMm?.optDouble(i, Double.NaN)?.let {
                         if (it.isNaN()) null else it
-                    }
+                    },
+                    sunrise = dSunrise,
+                    sunset = dSunset
                 )
             )
         }
