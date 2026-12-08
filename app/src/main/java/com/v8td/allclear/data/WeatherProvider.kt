@@ -39,7 +39,8 @@ data class WeatherData(
     val elevationMeters: Double? = null
 )
 
-/** БЛОК C: ветер/направление/мм — nullable с default (старый кэш читается). */
+/** БЛОК C: ветер/направление/мм — nullable с default (старый кэш читается).
+ *  СУТКИ+: восход/закат по дням для маркеров суточной ленты (0 — нет данных). */
 data class DailyForecast(
     val date: Long,
     val tempMin: Double,
@@ -48,7 +49,9 @@ data class DailyForecast(
     val precipProb: Int,
     val windSpeed: Double? = null,
     val windDirection: Int? = null,
-    val precipMm: Double? = null
+    val precipMm: Double? = null,
+    val sunrise: Long = 0L,
+    val sunset: Long = 0L
 )
 
 data class HourlyForecast(
