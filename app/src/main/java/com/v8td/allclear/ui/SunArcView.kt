@@ -123,7 +123,7 @@ class SunArcView @JvmOverloads constructor(
         dashPath.quadTo(r1x, r1y, right, baseY)
         canvas.drawPath(dashPath, arcDashPaint)
 
-        // Мягкий ореол у точки. 0x59FFEB3B < Int.MAX_VALUE, но .toInt() для единообразия.
+        // Мягкий ореол у точки.
         val gk = "$x,$y,$day"
         if (gk != glowKey) {
             glowKey = gk
