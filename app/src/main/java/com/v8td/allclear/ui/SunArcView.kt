@@ -3,6 +3,7 @@ package com.v8td.allclear.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -11,14 +12,13 @@ import android.util.AttributeSet
 import android.view.View
 import com.v8td.allclear.util.WeatherFormat
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * Дуга солнца как в WM8: пунктирная парабола от восхода до заката,
- * точка текущего положения с ЛУЧИКАМИ и ТЁПЛЫМ ОРЕОЛОМ + мягкое световое
- * пятно на карточке от положения солнца (имитация освещения).
- * Ночью — холодный едва заметный свет. Статична между привязками данных.
+ * Дуга солнца как в WM8: парабола от восхода до заката.
+ * ОСВЕЩЕНИЕ: световой купол (градиент) под дугой; пройденная часть дуги
+ * сплошная, оставшаяся пунктирная; у точки тёплый ореол и лучики.
+ * Ночью купол холодный и едва заметный. Статична между привязками данных.
  */
 class SunArcView @JvmOverloads constructor(
     context: Context,
@@ -29,24 +29,35 @@ class SunArcView @JvmOverloads constructor(
     private var sunrise = 0L
     private var sunset = 0L
 
-    private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val arcSolidPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val arcDashPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val domePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val lightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
-    private var shaderKey = ""
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val domePath = Path()
+    private val solidPath = Path()
+    private val dashPath = Path()
+    private var domeKey = ""
+    private var glowKey = ""
 
     init {
-        arcPaint.style = Paint.Style.STROKE
-        arcPaint.strokeWidth = 1.5f * d
-        arcPaint.color = 0x66FFFFFF
-        arcPaint.pathEffect = DashPathEffect(floatArrayOf(4f * d, 4f * d), 0f)
+        arcSolidPaint.style = Paint.Style.STROKE
+        arcSolidPaint.strokeWidth = 1.5f * d
+        arcSolidPaint.color = 0x66FFFFFF
+        arcSolidPaint.strokeCap = Paint.Cap.ROUND
+        arcDashPaint.style = Paint.Style.STROKE
+        arcDashPaint.strokeWidth = 1.5f * d
+        arcDashPaint.color = 0x66FFFFFF
+        arcDashPaint.strokeCap = Paint.Cap.ROUND
+        arcDashPaint.pathEffect = DashPathEffect(floatArrayOf(4f * d, 4f * d), 0f)
+        domePaint.style = Paint.Style.FILL
         dotPaint.style = Paint.Style.FILL
         rayPaint.style = Paint.Style.STROKE
         rayPaint.strokeWidth = 1.6f * d
         rayPaint.strokeCap = Paint.Cap.ROUND
+        glowPaint.style = Paint.Style.FILL
         textPaint.textSize = 11f * d
         textPaint.color = 0xFFB0BEC5.toInt()
     }
@@ -70,9 +81,6 @@ class SunArcView @JvmOverloads constructor(
         val topY = 6f * d
         val ctrlX = w / 2f
         val ctrlY = 2f * topY - baseY
-        path.reset()
-        path.moveTo(left, baseY)
-        path.quadTo(ctrlX, ctrlY, right, baseY)
 
         val now = System.currentTimeMillis()
         val t = ((now - sunrise).toDouble() / (sunset - sunrise).toDouble())
@@ -82,29 +90,50 @@ class SunArcView @JvmOverloads constructor(
         val y = mt * mt * baseY + 2f * mt * t * ctrlY + t * t * baseY
         val day = now in sunrise..sunset
 
-        // Световое пятно + ореол: пересобираем шейдеры только при смене позиции/размера.
-        val key = "$x,$y,$w,$h,$day"
-        if (key != shaderKey) {
-            shaderKey = key
-            val lightR = max(w, h) * 0.62f
-            lightPaint.shader = RadialGradient(
-                x, y, lightR,
-                if (day) intArrayOf(0x2EFFD54F, 0x14FFD54F, 0x00FFD54F)
-                else intArrayOf(0x14B0BEC5, 0x00B0BEC5),
-                if (day) floatArrayOf(0f, 0.45f, 1f) else floatArrayOf(0f, 1f),
+        // Световой купол под параболой (градиент сверху вниз).
+        val dk = "$w,$h,$day"
+        if (dk != domeKey) {
+            domeKey = dk
+            domePaint.shader = LinearGradient(
+                0f, topY, 0f, baseY,
+                if (day) intArrayOf(0x33FFD54F, 0x1AFFD54F, 0x0AFFD54F)
+                else intArrayOf(0x1AB0BEC5, 0x08B0BEC5, 0x00B0BEC5),
+                floatArrayOf(0f, 0.6f, 1f),
                 Shader.TileMode.CLAMP
             )
-            val glowR = 13f * d
+        }
+        domePath.reset()
+        domePath.moveTo(left, baseY)
+        domePath.quadTo(ctrlX, ctrlY, right, baseY)
+        domePath.close()
+        canvas.drawPath(domePath, domePaint)
+
+        // Пройденная часть — сплошная; оставшаяся — пунктир (де Кастельжо).
+        val q1x = left + (ctrlX - left) * t
+        val q1y = baseY + (ctrlY - baseY) * t
+        val r1x = ctrlX + (right - ctrlX) * t
+        val r1y = ctrlY + (baseY - ctrlY) * t
+        solidPath.reset()
+        solidPath.moveTo(left, baseY)
+        solidPath.quadTo(q1x, q1y, x, y)
+        canvas.drawPath(solidPath, arcSolidPaint)
+        dashPath.reset()
+        dashPath.moveTo(x, y)
+        dashPath.quadTo(r1x, r1y, right, baseY)
+        canvas.drawPath(dashPath, arcDashPaint)
+
+        // Ореол у точки.
+        val gk = "$x,$y,$day"
+        if (gk != glowKey) {
+            glowKey = gk
             glowPaint.shader = RadialGradient(
-                x, y, glowR,
+                x, y, 13f * d,
                 if (day) intArrayOf(0x80FFEB3B, 0x33FFEB3B, 0x00FFEB3B)
                 else intArrayOf(0x40ECEFF1, 0x00ECEFF1),
                 if (day) floatArrayOf(0f, 0.5f, 1f) else floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
-        canvas.drawRect(0f, 0f, w, h, lightPaint)
-        canvas.drawPath(path, arcPaint)
         canvas.drawCircle(x, y, 13f * d, glowPaint)
 
         dotPaint.color = if (day) 0xFFFFEB3B.toInt() else 0xFFECEFF1.toInt()
