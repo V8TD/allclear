@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Кэш погоды; БЛОК C: ветер/мм; ПЛИТКИ +5: часовой пояс и высота. */
+/** Кэш погоды; БЛОК C: ветер/мм; ПЛИТКИ +5: пояс/высота; СУТКИ+: восход/закат по дням. */
 class WeatherCache(private val context: Context) {
 
     companion object {
@@ -119,6 +119,8 @@ class WeatherCache(private val context: Context) {
                     put("windSpeed", f.windSpeed ?: JSONObject.NULL)
                     put("windDirection", f.windDirection ?: JSONObject.NULL)
                     put("precipMm", f.precipMm ?: JSONObject.NULL)
+                    put("sunrise", f.sunrise)
+                    put("sunset", f.sunset)
                 })
             }
         })
@@ -152,7 +154,9 @@ class WeatherCache(private val context: Context) {
                         precipProb = o.optInt("precipProb", -1),
                         windSpeed = nullableDouble(o, "windSpeed"),
                         windDirection = nullableInt(o, "windDirection"),
-                        precipMm = nullableDouble(o, "precipMm")
+                        precipMm = nullableDouble(o, "precipMm"),
+                        sunrise = o.optLong("sunrise", 0L),
+                        sunset = o.optLong("sunset", 0L)
                     )
                 )
             }
