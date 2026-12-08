@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ДВА СЛОЯ + КРЮКИ.
-     Слой 1: headerBlock — живая сцена, закреплена фоном; мини-строка внутри.
-     Слой 2: scrollContent (DeckScrollView) — прозрачная прокрутка колоды cardsDeck;
-             в покое пропускает касания верхней зоны к мини-плашкам;
-             спейсер cardsSpacer высотой с шапку = «крюки».
-     Слой 3: sceneTouchZone — зона толчка сцены, высота = верх мини-строки.
-     Мини-строка: 4 матовые скруглённые плашки; УДЕРЖАНИЕ = выбор показателя.
-     УМНАЯ ШАПКА: высота растёт под фактический текст+мини-строку при любом шрифте.
-     ЛЕНТЫ: наполнение почасовой как в WM8 (% зонтик / столбик / мм капля /
-     м/с флюгер / кривая / иконка / время / дата); ежедневная чистая WM8 + % капля.
-     Легенды-простыни убраны: значки объясняют смысл сами. -->
+Слой 1: headerBlock — живая сцена, закреплена фоном; мини-строка внутри.
+Слой 2: scrollContent (DeckScrollView) — прозрачная прокрутка колоды cardsDeck;
+в покое пропускает касания верхней зоны к мини-плашкам;
+спейсер cardsSpacer высотой с шапку = «крюки».
+Слой 3: sceneTouchZone — зона толчка сцены, высота = верх мини-строки.
+Мини-строка: 4 матовые скруглённые плашки; УДЕРЖАНИЕ = выбор показателя.
+УМНАЯ ШАПКА: высота растёт под фактический текст+мини-строку при любом шрифте.
+ЛЕНТЫ: наполнение почасовой как в WM8 (% зонтик / столбик / мм капля /
+м/с флюгер / кривая / иконка / время / дата); ежедневная чистая WM8 + % капля.
+АСТРОНОМИЯ: луна крупнее (76dp, фото+тень фазы), дуга солнца выше (96dp),
+времена восхода/заката внутри арки у краёв. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pageRoot"
     android:layout_width="match_parent"
@@ -396,6 +397,7 @@
                     android:overScrollMode="never" />
             </LinearLayout>
 
+            <!-- Карточка: астрономия. Луна крупнее, дуга выше, времена внутри арки. -->
             <LinearLayout
                 android:id="@+id/cardAstronomy"
                 android:layout_width="match_parent"
@@ -416,19 +418,19 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="12dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <com.v8td.allclear.ui.MoonPhaseView
                         android:id="@+id/moonView"
-                        android:layout_width="52dp"
-                        android:layout_height="52dp" />
+                        android:layout_width="76dp"
+                        android:layout_height="76dp" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="16dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -473,8 +475,8 @@
                 <com.v8td.allclear.ui.SunArcView
                     android:id="@+id/sunArcView"
                     android:layout_width="match_parent"
-                    android:layout_height="72dp"
-                    android:layout_marginTop="10dp" />
+                    android:layout_height="96dp"
+                    android:layout_marginTop="12dp" />
             </LinearLayout>
 
             <TextView
