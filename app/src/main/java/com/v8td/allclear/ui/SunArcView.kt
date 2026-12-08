@@ -7,7 +7,9 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import com.v8td.allclear.util.WeatherFormat
@@ -15,11 +17,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Дуга солнца как в WM8: парабола от восхода (слева) до заката (справа).
- * Световой купол под дугой — ПРИГЛУШЁННЫЙ; пройденный путь сплошной,
+ * ПОЛУКРУГ солнца (правая половина карточки «Астрономия»), как в WM8.
+ * Горбатая дуга-полукруг на двух ножках: восход слева, закат справа.
+ * Приглушённый световой купол под дугой; пройденный путь сплошной,
  * оставшийся пунктиром; у точки мягкий ореол и лучики.
- * Времена восхода/заката — ВНУТРИ арки у краёв.
- * Ночью купол холодный и едва заметный. Статична между привязками данных.
+ * Времена восхода/заката — ВНУТРИ арки у ножек.
+ * ОДНОРАЗОВЫЙ ПРОБЕГ: replay() прогоняет солнце от восхода до текущего
+ * положения (~0.9 с, замедление), затем статика. Батарею не расходует.
  */
 class SunArcView @JvmOverloads constructor(
     context: Context,
@@ -38,10 +42,12 @@ class SunArcView @JvmOverloads constructor(
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val domePath = Path()
-    private val solidPath = Path()
-    private val dashPath = Path()
+    private val arcRect = RectF()
     private var domeKey = ""
     private var glowKey = ""
+
+    private var animating = false
+    private var animStart = 0L
 
     init {
         arcSolidPaint.style = Paint.Style.STROKE
@@ -69,6 +75,14 @@ class SunArcView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** Одноразовый пробег солнца от восхода до текущего положения. */
+    fun replay() {
+        if (sunrise <= 0L || sunset <= sunrise) return
+        animStart = SystemClock.uptimeMillis()
+        animating = true
+        postInvalidateOnAnimation()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (sunrise <= 0L || sunset <= sunrise) return
@@ -76,27 +90,30 @@ class SunArcView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val left = 8f * d
-        val right = w - 8f * d
-        val baseY = h - 10f * d
-        val topY = 6f * d
-        val ctrlX = w / 2f
-        val ctrlY = 2f * topY - baseY
+        val pad = 6f * d
+        val baseY = h - 14f * d
+        val r = minOf((w - 2f * pad) / 2f, baseY - pad)
+        if (r <= 0f) return
+        val cx = w / 2f
+        arcRect.set(cx - r, baseY - r, cx + r, baseY + r)
 
         val now = System.currentTimeMillis()
-        val t = ((now - sunrise).toDouble() / (sunset - sunrise).toDouble())
+        val targetT = ((now - sunrise).toDouble() / (sunset - sunrise).toDouble())
             .coerceIn(0.0, 1.0).toFloat()
-        val mt = 1f - t
-        val x = mt * mt * left + 2f * mt * t * ctrlX + t * t * right
-        val y = mt * mt * baseY + 2f * mt * t * ctrlY + t * t * baseY
+        val displayT = if (animating) {
+            val k = ((SystemClock.uptimeMillis() - animStart) / 900f).coerceIn(0f, 1f)
+            if (k >= 1f) animating = false
+            val ease = 1f - (1f - k) * (1f - k) * (1f - k)
+            targetT * ease
+        } else targetT
         val day = now in sunrise..sunset
 
-        // Приглушённый световой купол под параболой.
+        // Приглушённый световой купол под полукругом.
         val dk = "$w,$h,$day"
         if (dk != domeKey) {
             domeKey = dk
             domePaint.shader = LinearGradient(
-                0f, topY, 0f, baseY,
+                0f, baseY - r, 0f, baseY,
                 if (day) intArrayOf(0x1FFFD54F, 0x10FFD54F, 0x05FFD54F)
                 else intArrayOf(0x10B0BEC5, 0x05B0BEC5, 0x00B0BEC5),
                 floatArrayOf(0f, 0.6f, 1f),
@@ -104,26 +121,19 @@ class SunArcView @JvmOverloads constructor(
             )
         }
         domePath.reset()
-        domePath.moveTo(left, baseY)
-        domePath.quadTo(ctrlX, ctrlY, right, baseY)
+        domePath.addArc(arcRect, 180f, 180f)
         domePath.close()
         canvas.drawPath(domePath, domePaint)
 
-        // Пройденный путь — сплошной; остаток — пунктир (де Кастельжо).
-        val q1x = left + (ctrlX - left) * t
-        val q1y = baseY + (ctrlY - baseY) * t
-        val r1x = ctrlX + (right - ctrlX) * t
-        val r1y = ctrlY + (baseY - ctrlY) * t
-        solidPath.reset()
-        solidPath.moveTo(left, baseY)
-        solidPath.quadTo(q1x, q1y, x, y)
-        canvas.drawPath(solidPath, arcSolidPaint)
-        dashPath.reset()
-        dashPath.moveTo(x, y)
-        dashPath.quadTo(r1x, r1y, right, baseY)
-        canvas.drawPath(dashPath, arcDashPaint)
+        // Пройденный путь — сплошной; остаток — пунктир.
+        if (displayT > 0f) canvas.drawArc(arcRect, 180f, 180f * displayT, false, arcSolidPaint)
+        if (displayT < 1f) canvas.drawArc(arcRect, 180f + 180f * displayT, 180f * (1f - displayT), false, arcDashPaint)
 
-        // Мягкий ореол у точки.
+        // Точка солнца на полукруге.
+        val ang = Math.toRadians((180f + 180f * displayT).toDouble())
+        val x = cx + (r * cos(ang)).toFloat()
+        val y = baseY + (r * sin(ang)).toFloat()
+
         val gk = "$x,$y,$day"
         if (gk != glowKey) {
             glowKey = gk
@@ -153,10 +163,12 @@ class SunArcView @JvmOverloads constructor(
         }
         canvas.drawCircle(x, y, 5f * d, dotPaint)
 
-        // Времена ВНУТРИ арки у краёв: восход слева, закат справа.
+        // Времена ВНУТРИ арки у ножек: восход слева, закат справа.
         textPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(WeatherFormat.time(sunrise), left + 26f * d, baseY - 5f * d, textPaint)
+        canvas.drawText(WeatherFormat.time(sunrise), cx - r + 10f * d, baseY - 6f * d, textPaint)
         textPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText(WeatherFormat.time(sunset), right - 26f * d, baseY - 5f * d, textPaint)
+        canvas.drawText(WeatherFormat.time(sunset), cx + r - 10f * d, baseY - 6f * d, textPaint)
+
+        if (animating) postInvalidateOnAnimation()
     }
 }
