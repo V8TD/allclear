@@ -8,10 +8,14 @@ import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
 import com.v8td.allclear.util.WeatherFormat
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Дуга солнца как в WM8: пунктирная дуга от восхода до заката,
  * точка текущего положения (жёлтая днём, светлая ночью) и времена у краёв.
+ * Днём у точки ЛУЧИКИ (чтобы читалась как солнце); лучи ниже линии горизонта
+ * не рисуются, чтобы не налезать на времена у краёв.
  * Статична между привязками данных — батарею не расходует.
  */
 class SunArcView @JvmOverloads constructor(
@@ -25,6 +29,7 @@ class SunArcView @JvmOverloads constructor(
 
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
 
@@ -35,6 +40,9 @@ class SunArcView @JvmOverloads constructor(
         arcPaint.pathEffect = DashPathEffect(floatArrayOf(4f * d, 4f * d), 0f)
         dotPaint.style = Paint.Style.FILL
         dotPaint.color = 0xFFFFEB3B.toInt()
+        rayPaint.style = Paint.Style.STROKE
+        rayPaint.strokeWidth = 1.6f * d
+        rayPaint.strokeCap = Paint.Cap.ROUND
         textPaint.textSize = 11f * d
         textPaint.color = 0xFFB0BEC5.toInt()
     }
@@ -58,7 +66,6 @@ class SunArcView @JvmOverloads constructor(
         val topY = 6f * d
         val ctrlX = w / 2f
         val ctrlY = 2f * topY - baseY   // вершина дуги окажется на topY
-
         path.reset()
         path.moveTo(left, baseY)
         path.quadTo(ctrlX, ctrlY, right, baseY)
@@ -70,8 +77,24 @@ class SunArcView @JvmOverloads constructor(
         val mt = 1f - t
         val x = mt * mt * left + 2f * mt * t * ctrlX + t * t * right
         val y = mt * mt * baseY + 2f * mt * t * ctrlY + t * t * baseY
-        dotPaint.color = if (now in sunrise..sunset) 0xFFFFEB3B.toInt() else 0xFFECEFF1.toInt()
+
+        val day = now in sunrise..sunset
+        dotPaint.color = if (day) 0xFFFFEB3B.toInt() else 0xFFECEFF1.toInt()
         canvas.drawCircle(x, y, 5f * d, dotPaint)
+
+        if (day) {
+            rayPaint.color = 0xFFFFEB3B.toInt()
+            val r0 = 6.5f * d
+            val r1 = 9f * d
+            for (k in 0 until 8) {
+                val a = Math.toRadians(k * 45.0)
+                val ca = cos(a).toFloat()
+                val sa = sin(a).toFloat()
+                val y1 = y + sa * r1
+                if (y1 > baseY) continue   // ниже горизонта луч не рисуем
+                canvas.drawLine(x + ca * r0, y + sa * r0, x + ca * r1, y1, rayPaint)
+            }
+        }
 
         textPaint.textAlign = Paint.Align.LEFT
         canvas.drawText(WeatherFormat.time(sunrise), left, h - 4f * d, textPaint)
