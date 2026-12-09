@@ -10,9 +10,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Компас плитки ветра: кольцо + 8 делений с подписями (N вверху),
+ * Указатель направления ветра (левый край плитки ветра).
+ * Без внешнего круга: 8 делений + крупные подписи N/NE/E/SE/S/SW/W/NW (N вверху),
  * стрелка поворачивается по направлению ветра (откуда дует).
- * Подписи и кольцо — в цвет подписи плитки; стрелка — акцентная.
  */
 class CompassView @JvmOverloads constructor(
     context: Context,
@@ -20,7 +20,6 @@ class CompassView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     private val d = resources.displayMetrics.density
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val northPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -31,19 +30,18 @@ class CompassView @JvmOverloads constructor(
     private val labels = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
     init {
-        ringPaint.style = Paint.Style.STROKE
-        ringPaint.strokeWidth = 1.2f * d
-        ringPaint.color = 0xB3FFFFFF.toInt()
         tickPaint.style = Paint.Style.STROKE
-        tickPaint.strokeWidth = 1.2f * d
+        tickPaint.strokeWidth = 1.4f * d
         tickPaint.strokeCap = Paint.Cap.ROUND
         tickPaint.color = 0xB3FFFFFF.toInt()
-        labelPaint.textSize = 4.5f * d
+        labelPaint.textSize = 6f * d
         labelPaint.textAlign = Paint.Align.CENTER
         labelPaint.color = 0xB3FFFFFF.toInt()
         northPaint.style = Paint.Style.FILL
         northPaint.color = 0xFFFF9800.toInt()
-        southPaint.style = Paint.Style.FILL
+        southPaint.style = Paint.Style.STROKE
+        southPaint.strokeWidth = 2f * d
+        southPaint.strokeCap = Paint.Cap.ROUND
         southPaint.color = 0xB3FFFFFF.toInt()
     }
 
@@ -53,7 +51,7 @@ class CompassView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val s = (40f * d).toInt()
+        val s = (48f * d).toInt()
         setMeasuredDimension(resolveSize(s, widthMeasureSpec), resolveSize(s, heightMeasureSpec))
     }
 
@@ -61,17 +59,16 @@ class CompassView @JvmOverloads constructor(
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy) - 1f * d
-        canvas.drawCircle(cx, cy, r, ringPaint)
         for (k in 0 until 8) {
             val a = Math.toRadians(k * 45.0)
             val sx = sin(a).toFloat()
             val cyr = cos(a).toFloat()
             canvas.drawLine(
                 cx + sx * r, cy - cyr * r,
-                cx + sx * (r - 2f * d), cy - cyr * (r - 2f * d),
+                cx + sx * (r - 2.5f * d), cy - cyr * (r - 2.5f * d),
                 tickPaint
             )
-            val lr = r - 5.5f * d
+            val lr = r - 7f * d
             canvas.drawText(
                 labels[k],
                 cx + sx * lr,
@@ -81,19 +78,16 @@ class CompassView @JvmOverloads constructor(
         }
         canvas.save()
         canvas.rotate(dir.toFloat(), cx, cy)
+        // Хвост стрелки.
+        canvas.drawLine(cx, cy, cx, cy + r - 4f * d, southPaint)
+        // Остриё (оранжевое) указывает направление.
         needle.reset()
         needle.moveTo(cx, cy - r + 3f * d)
-        needle.lineTo(cx - 2f * d, cy)
-        needle.lineTo(cx + 2f * d, cy)
+        needle.lineTo(cx - 3f * d, cy - 2f * d)
+        needle.lineTo(cx + 3f * d, cy - 2f * d)
         needle.close()
         canvas.drawPath(needle, northPaint)
-        needle.reset()
-        needle.moveTo(cx, cy + r - 3f * d)
-        needle.lineTo(cx - 2f * d, cy)
-        needle.lineTo(cx + 2f * d, cy)
-        needle.close()
-        canvas.drawPath(needle, southPaint)
         canvas.restore()
-        canvas.drawCircle(cx, cy, 1.5f * d, ringPaint)
+        canvas.drawCircle(cx, cy, 2f * d, northPaint)
     }
 }
