@@ -1,8 +1,10 @@
 package com.v8td.allclear.ui
 
 import android.content.Context
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.PopupMenu
 import androidx.recyclerview.widget.RecyclerView
 import com.v8td.allclear.R
 import com.v8td.allclear.data.WeatherData
@@ -14,11 +16,11 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Плитки карточки «Подробности» (сетка 2 колонки).
- * ПЛИТКИ +5: восход, закат, долгота дня, часовой пояс, высота (13 плиток).
- * ИКОНКИ: собственный набор ic_tile_* в линейном стиле WM8 (высота — горы+волны).
- * Порядок пока фиксированный; перетаскивание и скрытие — Этап 7.
- * Нет данных — прочерк.
+ * Плитки «Подробности» (сетка 2 колонки).
+ * ВЕТЕР — всегда первая, на всю ширину (span 2), значение в одну строку.
+ * Остальные 12 — в настраиваемом порядке; ДЛИТЕЛЬНОЕ НАЖАТИЕ = смена роли
+ * (обмен местами с выбранной плиткой), порядок хранится в detail_tile_slots.
+ * Иконки в цвет подписи плитки (тинт в раскладке).
  */
 class DetailTilesAdapter(private val context: Context) :
     RecyclerView.Adapter<DetailTilesAdapter.Holder>() {
@@ -26,87 +28,98 @@ class DetailTilesAdapter(private val context: Context) :
     private data class Tile(val label: String, val value: String, val icon: Int)
 
     private val tiles = mutableListOf<Tile>()
+    private var lastData: WeatherData? = null
+    private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
+
+    private val defaultSlots = listOf(
+        "humidity", "precip", "uv", "visibility", "dewpoint", "feelslike",
+        "sunrise", "sunset", "daylength", "timezone", "elevation", "pressure"
+    )
+
+    private fun slots(): MutableList<String> {
+        val raw = prefs.getString("detail_tile_slots", null)
+            ?: defaultSlots.joinToString(",")
+        val seen = LinkedHashSet<String>()
+        for (p in raw.split(",")) {
+            val k = p.trim()
+            if (k in defaultSlots) seen.add(k)
+        }
+        for (k in defaultSlots) seen.add(k)
+        return seen.toMutableList()
+    }
+
+    private fun saveSlots(list: List<String>) {
+        prefs.edit().putString("detail_tile_slots", list.joinToString(",")).apply()
+    }
+
+    private fun label(key: String): String = context.getString(
+        when (key) {
+            "wind" -> R.string.wind
+            "humidity" -> R.string.humidity
+            "precip" -> R.string.precipitation
+            "uv" -> R.string.uv_index
+            "visibility" -> R.string.visibility
+            "dewpoint" -> R.string.dew_point
+            "feelslike" -> R.string.feels_like
+            "sunrise" -> R.string.sunrise
+            "sunset" -> R.string.sunset
+            "daylength" -> R.string.day_length
+            "timezone" -> R.string.time_zone
+            "elevation" -> R.string.elevation
+            "pressure" -> R.string.pressure
+            else -> R.string.wind
+        }
+    )
+
+    private fun icon(key: String): Int = when (key) {
+        "wind" -> R.drawable.ic_tile_wind
+        "humidity" -> R.drawable.ic_tile_humidity
+        "precip" -> R.drawable.ic_tile_precip
+        "uv" -> R.drawable.ic_tile_uv
+        "visibility" -> R.drawable.ic_tile_visibility
+        "dewpoint" -> R.drawable.ic_tile_dewpoint
+        "feelslike" -> R.drawable.ic_tile_feelslike
+        "sunrise" -> R.drawable.ic_tile_sunrise
+        "sunset" -> R.drawable.ic_tile_sunset
+        "daylength" -> R.drawable.ic_tile_daylength
+        "timezone" -> R.drawable.ic_tile_timezone
+        "elevation" -> R.drawable.ic_tile_elevation
+        "pressure" -> R.drawable.ic_tile_pressure
+        else -> R.drawable.ic_tile_wind
+    }
+
+    private fun value(key: String, d: WeatherData): String = when (key) {
+        "wind" -> WeatherFormat.windCompact(context, d.windSpeed, d.windDirection) +
+            (d.windGust?.let {
+                " · " + context.getString(R.string.wind_gusts) + " " + WeatherFormat.wind(context, it)
+            } ?: "")
+        "humidity" -> WeatherFormat.percent(d.humidity)
+        "precip" -> WeatherFormat.percent(d.precipitationProb)
+        "uv" -> WeatherFormat.uv(context, d.uvIndex)
+        "visibility" -> WeatherFormat.visibility(context, d.visibility)
+        "dewpoint" -> WeatherFormat.dewPoint(context, d.dewPoint)
+        "feelslike" -> WeatherFormat.temp(context, d.feelsLike)
+        "sunrise" -> cityTime(d.sunrise, d)
+        "sunset" -> cityTime(d.sunset, d)
+        "daylength" -> dayLength(d)
+        "timezone" -> utcLabel(d.utcOffsetSeconds)
+        "elevation" -> elevationLabel(d.elevationMeters)
+        "pressure" -> WeatherFormat.pressure(context, d.pressure)
+        else -> dash()
+    }
 
     fun submit(data: WeatherData?) {
+        lastData = data
         tiles.clear()
         if (data != null) {
-            tiles.add(Tile(
-                context.getString(R.string.wind),
-                WeatherFormat.windCompact(context, data.windSpeed, data.windDirection) +
-                    (data.windGust?.let {
-                        " · " + context.getString(R.string.wind_gusts) + " " +
-                            WeatherFormat.wind(context, it)
-                    } ?: ""),
-                R.drawable.ic_tile_wind
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.humidity),
-                WeatherFormat.percent(data.humidity),
-                R.drawable.ic_tile_humidity
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.pressure),
-                WeatherFormat.pressure(context, data.pressure),
-                R.drawable.ic_tile_pressure
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.precipitation),
-                WeatherFormat.percent(data.precipitationProb),
-                R.drawable.ic_tile_precip
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.uv_index),
-                WeatherFormat.uv(context, data.uvIndex),
-                R.drawable.ic_tile_uv
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.visibility),
-                WeatherFormat.visibility(context, data.visibility),
-                R.drawable.ic_tile_visibility
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.dew_point),
-                WeatherFormat.dewPoint(context, data.dewPoint),
-                R.drawable.ic_tile_dewpoint
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.feels_like),
-                WeatherFormat.temp(context, data.feelsLike),
-                R.drawable.ic_tile_feelslike
-            ))
-            // --- ПЛИТКИ +5 ---
-            tiles.add(Tile(
-                context.getString(R.string.sunrise),
-                cityTime(data.sunrise, data),
-                R.drawable.ic_tile_sunrise
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.sunset),
-                cityTime(data.sunset, data),
-                R.drawable.ic_tile_sunset
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.day_length),
-                dayLength(data),
-                R.drawable.ic_tile_daylength
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.time_zone),
-                utcLabel(data.utcOffsetSeconds),
-                R.drawable.ic_tile_timezone
-            ))
-            tiles.add(Tile(
-                context.getString(R.string.elevation),
-                elevationLabel(data.elevationMeters),
-                R.drawable.ic_tile_elevation
-            ))
+            tiles.add(Tile(label("wind"), value("wind", data), icon("wind")))
+            for (k in slots()) tiles.add(Tile(label(k), value(k, data), icon(k)))
         }
         notifyDataSetChanged()
     }
 
     private fun dash(): String = context.getString(R.string.no_data)
 
-    /** Часовой пояс города; если провайдер не отдал — пояс телефона (как раньше). */
     private fun cityTimeZone(data: WeatherData): TimeZone {
         val off = data.utcOffsetSeconds ?: return TimeZone.getDefault()
         val abs = Math.abs(off)
@@ -116,7 +129,6 @@ class DetailTilesAdapter(private val context: Context) :
         )
     }
 
-    /** Восход/закат в ЛОКАЛЬНОМ времени города, а не телефона. */
     private fun cityTime(ms: Long, data: WeatherData): String {
         if (ms <= 0L) return dash()
         val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -157,6 +169,32 @@ class DetailTilesAdapter(private val context: Context) :
         holder.binding.tileLabel.text = tile.label
         holder.binding.tileValue.text = tile.value
         holder.binding.tileIcon.setImageResource(tile.icon)
+        holder.itemView.setOnLongClickListener(null)
+        if (position > 0) {
+            holder.itemView.setOnLongClickListener { anchor ->
+                anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                val current = slots()
+                val popup = PopupMenu(context, anchor)
+                for ((n, key) in defaultSlots.withIndex()) {
+                    popup.menu.add(0, n, n, label(key))
+                }
+                popup.setOnMenuItemClickListener { item ->
+                    val chosen = defaultSlots[item.itemId]
+                    val from = current.indexOf(chosen)
+                    val to = position - 1
+                    if (from >= 0 && to in current.indices && from != to) {
+                        val tmp = current[from]
+                        current[from] = current[to]
+                        current[to] = tmp
+                        saveSlots(current)
+                        submit(lastData)
+                    }
+                    true
+                }
+                popup.show()
+                true
+            }
+        }
     }
 
     class Holder(val binding: ItemDetailTileBinding) :
