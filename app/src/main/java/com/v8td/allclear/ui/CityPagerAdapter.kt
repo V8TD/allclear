@@ -1,682 +1,598 @@
 package com.v8td.allclear.ui
 
 import android.content.Context
-import android.graphics.Rect
-import android.os.Build
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.RelativeSizeSpan
-import android.view.HapticFeedbackConstants
-import android.view.LayoutInflater
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.os.SystemClock
+import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
-import android.widget.HorizontalScrollView
-import android.widget.PopupMenu
-import android.widget.ScrollView
-import android.widget.TextView
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.v8td.allclear.R
-import com.v8td.allclear.data.City
-import com.v8td.allclear.data.HourlyForecast
-import com.v8td.allclear.data.WeatherData
-import com.v8td.allclear.databinding.PageCityBinding
-import com.v8td.allclear.util.WeatherFormat
-import java.util.Calendar
+import androidx.core.content.ContextCompat
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
+
+data class HourlyColumn(
+    val time: String,
+    val date: String?,
+    val prob: Int?,
+    val temp: Double,
+    val iconRes: Int,
+    val code: Int,
+    val marker: Int = 0,
+    val windMs: Double? = null,
+    val windDir: Int? = null,
+    val mm: Double? = null
+)
+
+data class DailyColumn(
+    val day: String,
+    val date: String,
+    val desc: String,
+    val iconRes: Int,
+    val max: Double,
+    val min: Double,
+    val prob: Int?,
+    val code: Int = 3200,
+    val windMs: Double? = null,
+    val windDir: Int? = null,
+    val mm: Double? = null
+)
 
 /**
- * Страницы городов. ДВА СЛОЯ + КРЮКИ + УМНАЯ ШАПКА + настраиваемая мини-строка.
- * Плитки: ветер на всю ширину (span 2), остальные 2 колонки.
- * Маркеры восхода/заката: только БУДУЩИЕ (прошедший закат не показываем),
- * по всем суткам прогноза в 24-часовом окне.
- * Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
+ * База лент WM8, «воздушная», масштаб +14% (SCALE 1.25).
+ * Обе ленты: ровно 5 колонок на экран (colW = viewport/5).
+ * МАРКЕР ВОСХОДА/ЗАКАТА: черта-горизонт + верхняя половинка солнца + лучики;
+ * ниже с просветом залитый треугольник (восход вверх, закат вниз).
+ * Блок данных (% зонтик / столбик мм / мм капля / м/с флюгер) — во всех колонках.
  */
-class CityPagerAdapter(
-    private val context: Context
-) : RecyclerView.Adapter<CityPagerAdapter.PageHolder>() {
+open class StripView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : View(context, attrs) {
 
-    private val cities = mutableListOf<City>()
-    private val weatherMap = mutableMapOf<String, WeatherData?>()
-    private val holders = mutableMapOf<Int, PageHolder>()
-    private var activePosition = 0
-    private var resumed = false
-    private var diagnosticText: String? = null
-
-    init { setHasStableIds(true) }
-
-    fun submitCities(list: List<City>) {
-        cities.clear(); cities.addAll(list); notifyDataSetChanged()
+    companion object {
+        private const val SCALE = 1.25f
     }
 
-    fun getCity(position: Int): City? = cities.getOrNull(position)
+    protected val d = resources.displayMetrics.density * SCALE
+    protected val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    protected var columns = 0
+    protected open val colW = 58f * d
+    protected open val stripH = 150f * d
 
-    fun updateWeather(cityId: String, data: WeatherData?) {
-        weatherMap[cityId] = data
-        val index = cities.indexOfFirst { it.id == cityId }
-        if (index >= 0) notifyItemChanged(index)
+    protected val textSmall = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val textValue = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val textTemp = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val curvePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val dotInner = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val markerStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val barOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val barFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val icons = ArrayList<Drawable?>()
+    protected val path = Path()
+    protected val markerRect = RectF()
+    protected val markerTriPath = Path()
+    protected val glyphRect = RectF()
+    protected val barRect = RectF()
+    protected val windArrowPath = Path()
+    private var tDownX = 0f
+    private var tDownY = 0f
+
+    init {
+        textSmall.textSize = 10.5f * d
+        textSmall.textAlign = Paint.Align.CENTER
+        textSmall.color = 0xFF90A4AE.toInt()
+        textValue.textSize = 13f * d
+        textValue.textAlign = Paint.Align.CENTER
+        textValue.color = 0xFFECEFF1.toInt()
+        textTemp.textSize = 12f * d
+        textTemp.textAlign = Paint.Align.CENTER
+        textTemp.color = 0xFFECEFF1.toInt()
+        curvePaint.style = Paint.Style.STROKE
+        curvePaint.strokeWidth = 1.8f * d
+        curvePaint.strokeCap = Paint.Cap.ROUND
+        curvePaint.strokeJoin = Paint.Join.ROUND
+        dotPaint.style = Paint.Style.FILL
+        dotInner.style = Paint.Style.FILL
+        dotInner.color = 0xFF263238.toInt()
+        dashPaint.style = Paint.Style.STROKE
+        dashPaint.strokeWidth = 1f * d
+        dashPaint.color = 0x40FFFFFF
+        dashPaint.pathEffect = DashPathEffect(floatArrayOf(3f * d, 3f * d), 0f)
+        dividerPaint.style = Paint.Style.STROKE
+        dividerPaint.strokeWidth = 1f * d
+        dividerPaint.color = 0x33FFFFFF
+        markerPaint.style = Paint.Style.FILL
+        markerPaint.color = 0xFFFFE082.toInt()
+        markerStrokePaint.style = Paint.Style.STROKE
+        markerStrokePaint.strokeWidth = 2f * d
+        markerStrokePaint.strokeCap = Paint.Cap.ROUND
+        markerStrokePaint.strokeJoin = Paint.Join.ROUND
+        markerStrokePaint.color = 0xFFFFE082.toInt()
+        glyphPaint.style = Paint.Style.STROKE
+        glyphPaint.strokeWidth = 1.4f * d
+        glyphPaint.strokeCap = Paint.Cap.ROUND
+        glyphPaint.strokeJoin = Paint.Join.ROUND
+        barOutlinePaint.style = Paint.Style.STROKE
+        barOutlinePaint.strokeWidth = 1f * d
+        barOutlinePaint.color = 0x5578909C
+        barFillPaint.style = Paint.Style.FILL
+        barFillPaint.color = 0xFF4FC3F7.toInt()
     }
 
-    fun canCurrentPageScrollUp(): Boolean {
-        val holder = holders[activePosition] ?: return false
-        return holder.binding.scrollContent.canScrollVertically(-1)
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = (columns * colW).toInt()
+        val h = stripH.toInt()
+        setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
     }
 
-    fun setActivePage(position: Int, isResumed: Boolean) {
-        activePosition = position
-        resumed = isResumed
-        holders.values.forEach { holder ->
-            val pos = holder.bindingAdapterPosition
-            val live = pos == position && isResumed
-            holder.binding.sceneView.setRunning(live)
-            holder.binding.hourlyStrip.setAnimating(live)
-            holder.binding.dailyStrip.setAnimating(live)
-            if (live) holder.binding.sunArcView.replay()
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                tDownX = ev.x
+                tDownY = ev.y
+                guardHorizontal(true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = ev.x - tDownX
+                val dy = ev.y - tDownY
+                if (abs(dy) > abs(dx) * 1.2f && abs(dy) > touchSlop) guardHorizontal(false)
+            }
         }
+        return true
     }
 
-    fun setDiagnostic(text: String?) {
-        diagnosticText = text
-        val holder = holders[activePosition] ?: return
-        holder.binding.textAsOf.text = text ?: " "
+    private fun guardHorizontal(disallow: Boolean) {
+        val hsv = parent ?: return
+        val above = hsv.parent ?: return
+        above.requestDisallowInterceptTouchEvent(disallow)
     }
 
-    override fun getItemCount(): Int = cities.size
+    protected fun cx(i: Int): Float = colW * i + colW / 2f
 
-    override fun getItemId(position: Int): Long = cities[position].id.hashCode().toLong()
+    protected fun tempLabel(v: Double): String = "${v.roundToInt()}°"
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
-        val binding = PageCityBinding.inflate(LayoutInflater.from(context), parent, false)
-        val holder = PageHolder(binding)
-        val lm = GridLayoutManager(context, 2)
-        lm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int = if (position == 0) 2 else 1
-        }
-        binding.detailsGrid.layoutManager = lm
-        binding.detailsGrid.adapter = holder.tilesAdapter
-        return holder
+    protected fun mmLabel(v: Double): String =
+        if (v < 10.0) String.format(Locale.US, "%.1f", v) else v.roundToInt().toString()
+
+    protected fun mmText(mm: Double?): String =
+        if (mm != null) "${mmLabel(mm)} мм" else "—"
+
+    protected fun mmColor(mm: Double?): Int =
+        if (mm != null && mm > 0.0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
+
+    protected fun fit(text: String, maxW: Float, p: Paint): String {
+        if (p.measureText(text) <= maxW) return text
+        var t = text
+        while (t.isNotEmpty() && p.measureText("$t…") > maxW) t = t.dropLast(1)
+        return "$t…"
     }
 
-    override fun onViewAttachedToWindow(holder: PageHolder) {
-        super.onViewAttachedToWindow(holder)
-        holders[holder.bindingAdapterPosition] = holder
-        val live = holder.bindingAdapterPosition == activePosition && resumed
-        holder.binding.sceneView.setRunning(live)
-        holder.binding.hourlyStrip.setAnimating(live)
-        holder.binding.dailyStrip.setAnimating(live)
+    protected fun loadIcons(resIds: List<Int>) {
+        icons.clear()
+        for (r in resIds) icons.add(if (r == 0) null else ContextCompat.getDrawable(context, r))
     }
 
-    override fun onViewDetachedFromWindow(holder: PageHolder) {
-        holders.remove(holder.bindingAdapterPosition)
-        holder.binding.sceneView.setRunning(false)
-        holder.binding.hourlyStrip.setAnimating(false)
-        holder.binding.dailyStrip.setAnimating(false)
-        super.onViewDetachedFromWindow(holder)
-    }
-
-    override fun onBindViewHolder(holder: PageHolder, position: Int) {
-        val city = cities[position]
-        val data = weatherMap[city.id]
-        holder.bind(city, data)
-        holders[position] = holder
-        val live = position == activePosition && resumed
-        holder.binding.sceneView.setRunning(live)
-        holder.binding.hourlyStrip.setAnimating(live)
-        holder.binding.dailyStrip.setAnimating(live)
-    }
-
-    private fun buildHourlyColumns(data: WeatherData): List<HourlyColumn> {
-        val hours = data.hourlyForecast
-        if (hours.isEmpty()) return emptyList()
-        val start = hours.first().time
-        val end = hours.last().time
-        val now = System.currentTimeMillis()
-        val points = ArrayList<Triple<Long, Int, HourlyForecast?>>()
-        for (h in hours) points.add(Triple(h.time, 0, h))
-        // Маркеры: только БУДУЩИЕ восходы/закаты в окне (прошедшие не показываем).
-        val marks = ArrayList<Pair<Long, Int>>()
-        if (data.sunrise in start..end && data.sunrise >= now) marks.add(data.sunrise to 1)
-        if (data.sunset in start..end && data.sunset > data.sunrise && data.sunset >= now)
-            marks.add(data.sunset to 2)
-        for (d in data.dailyForecast) {
-            if (d.sunrise > 0L && d.sunrise in start..end && d.sunrise >= now &&
-                marks.none { it.first == d.sunrise }
-            ) marks.add(d.sunrise to 1)
-            if (d.sunset > 0L && d.sunset in start..end && d.sunset > d.sunrise &&
-                d.sunset >= now && marks.none { it.first == d.sunset }
-            ) marks.add(d.sunset to 2)
-        }
-        for ((t, m) in marks) points.add(Triple(t, m, null))
-        points.sortBy { it.first }
-        val result = ArrayList<HourlyColumn>(points.size)
-        var lastCode = hours.first().conditionCode
-        for ((idx, p) in points.withIndex()) {
-            val (t, marker, h) = p
-            val temp = h?.temp ?: interpolatedTemp(points, idx)
-            val code = h?.conditionCode ?: lastCode
-            lastCode = code
-            val near = h ?: nearestHour(points, idx)
-            val iconRes = if (h != null) WeatherIcons.iconFor(code, h.isDay)
-            else WeatherIcons.iconFor(code, marker == 1)
-            result.add(
-                HourlyColumn(
-                    time = if (idx == 0 && marker == 0) context.getString(R.string.now)
-                    else WeatherFormat.time(t),
-                    date = WeatherFormat.shortDate(t),
-                    prob = near?.precipProb?.takeIf { it >= 0 },
-                    temp = temp,
-                    iconRes = iconRes,
-                    code = code,
-                    marker = marker,
-                    windMs = near?.windSpeed,
-                    windDir = near?.windDirection,
-                    mm = near?.precipMm
-                )
-            )
-        }
-        return result
-    }
-
-    private fun nearestHour(
-        points: List<Triple<Long, Int, HourlyForecast?>>,
-        idx: Int
-    ): HourlyForecast? {
-        for (i in idx - 1 downTo 0) {
-            val h = points[i].third
-            if (h != null) return h
-        }
-        for (i in idx + 1 until points.size) {
-            val h = points[i].third
-            if (h != null) return h
-        }
-        return null
-    }
-
-    private fun interpolatedTemp(
-        points: List<Triple<Long, Int, HourlyForecast?>>,
-        idx: Int
-    ): Double {
-        val t = points[idx].first
-        var before: HourlyForecast? = null
-        var after: HourlyForecast? = null
-        for (i in idx - 1 downTo 0) {
-            val h = points[i].third
-            if (h != null) { before = h; break }
-        }
-        for (i in idx + 1 until points.size) {
-            val h = points[i].third
-            if (h != null) { after = h; break }
-        }
-        if (before == null && after == null) return 0.0
-        if (before == null) return after!!.temp
-        if (after == null) return before.temp
-        val span = (after.time - before.time).toDouble()
-        if (span <= 0.0) return before.temp
-        val k = (t - before.time) / span
-        return before.temp + (after.temp - before.temp) * k
-    }
-
-    inner class PageHolder(val binding: PageCityBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-
-        val tilesAdapter = DetailTilesAdapter(context)
-        private var scrollListenersAttached = false
-        private val pushCap = 28f * binding.root.resources.displayMetrics.density
-        private val pushSlop = ViewConfiguration.get(binding.root.context).scaledTouchSlop
-        private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
-        private var lastData: WeatherData? = null
-        private var statusInset = 0
-        private var astronomyWasVisible = false
-        private val visibleRect = Rect()
-        private val miniTiles = arrayOf(
-            binding.miniTile0, binding.miniTile1, binding.miniTile2, binding.miniTile3
+    protected fun drawIcon(
+        canvas: Canvas,
+        i: Int,
+        centerY: Float,
+        size: Float,
+        dx: Float = 0f,
+        dy: Float = 0f
+    ) {
+        val dr = icons.getOrNull(i) ?: return
+        val x = cx(i) + dx
+        val y = centerY + dy
+        dr.setBounds(
+            (x - size / 2f).toInt(), (y - size / 2f).toInt(),
+            (x + size / 2f).toInt(), (y + size / 2f).toInt()
         )
-        private val miniLabels = arrayOf(
-            binding.miniLabel0, binding.miniLabel1, binding.miniLabel2, binding.miniLabel3
-        )
-        private val miniValues = arrayOf(
-            binding.miniValue0, binding.miniValue1, binding.miniValue2, binding.miniValue3
-        )
+        dr.draw(canvas)
+    }
 
-        init {
-            setupScrollHaptics()
-            setupInsets()
-            setupScenePush()
-            setupMiniChooser()
-            syncPushZone()
-            binding.headerText.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                syncHeaderHeight()
-            }
-            binding.miniRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                syncHeaderHeight()
-                syncPushZone()
-            }
+    protected fun drawUmbrella(canvas: Canvas, x: Float, y: Float, r: Float, color: Int) {
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        fill.style = Paint.Style.FILL
+        fill.color = color
+        glyphRect.set(x - r, y - r, x + r, y + r)
+        canvas.drawArc(glyphRect, 180f, 180f, true, fill)
+        glyphPaint.color = color
+        canvas.drawLine(x, y, x, y + r * 1.3f, glyphPaint)
+        canvas.drawLine(x, y + r * 1.3f, x + r * 0.4f, y + r * 1.3f, glyphPaint)
+    }
+
+    protected fun drawDrop(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
+        val dropPath = Path()
+        dropPath.moveTo(x, y - r * 1.2f)
+        dropPath.cubicTo(x + r, y - r * 0.2f, x + r, y + r * 0.8f, x, y + r)
+        dropPath.cubicTo(x - r, y + r * 0.8f, x - r, y - r * 0.2f, x, y - r * 1.2f)
+        dropPath.close()
+        canvas.drawPath(dropPath, paint)
+    }
+
+    protected fun drawAmountBar(canvas: Canvas, x: Float, topY: Float, h: Float, w: Float, mm: Double?) {
+        barRect.set(x - w / 2f, topY, x + w / 2f, topY + h)
+        canvas.drawRect(barRect, barOutlinePaint)
+        if (mm != null && mm > 0.0) {
+            val frac = (mm / 5.0).coerceIn(0.0, 1.0).toFloat()
+            val fh = h * frac
+            barRect.set(x - w / 2f, topY + h - fh, x + w / 2f, topY + h)
+            canvas.drawRect(barRect, barFillPaint)
         }
+    }
 
-        private fun syncHeaderHeight() {
-            val dens = binding.root.resources.displayMetrics.density
-            val base = (320f * dens).toInt() + statusInset
-            val gap = (10f * dens).toInt()
-            val miniBottom = (8f * dens).toInt()
-            val needed = binding.headerText.height + binding.miniRow.height + gap + miniBottom
-            val target = max(base, needed)
-            val hb = binding.headerBlock
-            if (hb.layoutParams.height != target) {
-                hb.layoutParams.height = target
-                hb.layoutParams = hb.layoutParams
-            }
-            val sp = binding.cardsSpacer
-            if (sp.layoutParams.height != target) {
-                sp.layoutParams.height = target
-                sp.layoutParams = sp.layoutParams
-            }
-            binding.scrollContent.passThroughBottom = target
+    protected fun drawWindArrow(canvas: Canvas, x: Float, y: Float, dirDeg: Int, size: Float, color: Int) {
+        glyphPaint.color = color
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.rotate((dirDeg + 180).toFloat())
+        windArrowPath.reset()
+        windArrowPath.moveTo(0f, -size)
+        windArrowPath.lineTo(0f, size)
+        windArrowPath.moveTo(0f, -size)
+        windArrowPath.lineTo(-size * 0.5f, -size * 0.3f)
+        windArrowPath.moveTo(0f, -size)
+        windArrowPath.lineTo(size * 0.5f, -size * 0.3f)
+        canvas.drawPath(windArrowPath, glyphPaint)
+        canvas.restore()
+    }
+
+    protected fun drawCurve(canvas: Canvas, ys: FloatArray, color: Int) {
+        if (ys.isEmpty()) return
+        curvePaint.color = color
+        path.reset()
+        path.moveTo(cx(0), ys[0])
+        for (i in 0 until ys.size - 1) {
+            val i0 = if (i > 0) i - 1 else i
+            val i3 = if (i + 2 < ys.size) i + 2 else i + 1
+            val x1 = cx(i); val y1 = ys[i]
+            val x2 = cx(i + 1); val y2 = ys[i + 1]
+            val c1x = x1 + (x2 - cx(i0)) / 6f
+            val c1y = y1 + (y2 - ys[i0]) / 6f
+            val c2x = x2 - (cx(i3) - x1) / 6f
+            val c2y = y2 - (ys[i3] - y1) / 6f
+            path.cubicTo(c1x, c1y, c2x, c2y, x2, y2)
         }
-
-        private fun syncPushZone() {
-            val top = binding.miniRow.top
-            if (top <= 0) return
-            val zn = binding.sceneTouchZone
-            if (zn.layoutParams.height != top) {
-                zn.layoutParams.height = top
-                zn.layoutParams = zn.layoutParams
-            }
+        canvas.drawPath(path, curvePaint)
+        dotPaint.color = color
+        for (i in ys.indices) {
+            canvas.drawCircle(cx(i), ys[i], 2.8f * d, dotPaint)
+            canvas.drawCircle(cx(i), ys[i], 1.4f * d, dotInner)
         }
+    }
 
-        private fun setupInsets() {
-            val dens = binding.root.resources.displayMetrics.density
-            val baseTextTop = (6f * dens).toInt()
-            ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
-                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                statusInset = bars.top
-                val ht = binding.headerText
-                ht.setPaddingRelative(
-                    ht.paddingStart, bars.top + baseTextTop, ht.paddingEnd, ht.paddingBottom
+    protected fun bandY(value: Double, mn: Double, mx: Double, top: Float, bottom: Float): Float {
+        val span = if (mx - mn < 0.001) 1.0 else mx - mn
+        return (bottom - ((value - mn) / span) * (bottom - top)).toFloat()
+    }
+
+    protected fun drawDash(canvas: Canvas, i: Int, fromY: Float, toY: Float) {
+        val x = cx(i)
+        canvas.drawLine(x, fromY, x, toY, dashPaint)
+    }
+
+    protected fun drawSunMarker(canvas: Canvas, i: Int, y: Float, rise: Boolean) {
+        val x = cx(i)
+        val r = 6f * d
+        canvas.drawLine(x - 8f * d, y, x + 8f * d, y, markerStrokePaint)
+        markerRect.set(x - r, y - r, x + r, y + r)
+        canvas.drawArc(markerRect, 180f, 180f, true, markerPaint)
+        canvas.drawLine(x, y - r - 1f * d, x, y - r - 3.5f * d, markerStrokePaint)
+        canvas.drawLine(x - r * 0.7f - 1f * d, y - r * 0.7f - 1f * d,
+            x - r * 0.7f - 3f * d, y - r * 0.7f - 3f * d, markerStrokePaint)
+        canvas.drawLine(x + r * 0.7f + 1f * d, y - r * 0.7f - 1f * d,
+            x + r * 0.7f + 3f * d, y - r * 0.7f - 3f * d, markerStrokePaint)
+        val tw = 5f * d
+        val th = 6f * d
+        val top = y + 2.5f * d
+        markerTriPath.reset()
+        if (rise) {
+            markerTriPath.moveTo(x, top)
+            markerTriPath.lineTo(x - tw, top + th)
+            markerTriPath.lineTo(x + tw, top + th)
+        } else {
+            markerTriPath.moveTo(x - tw, top)
+            markerTriPath.lineTo(x + tw, top)
+            markerTriPath.lineTo(x, top + th)
+        }
+        markerTriPath.close()
+        canvas.drawPath(markerTriPath, markerPaint)
+    }
+}
+
+/**
+ * ПОЧАСОВОЙ: 5 колонок на экран, масштаб +14%.
+ * Блок данных во всех колонках → линия (маркеры) → кривая → иконка → время → дата.
+ */
+class HourlyStripView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : StripView(context, attrs) {
+
+    override var colW = 58f * d
+    override val stripH = 220f * d
+    private var cols: List<HourlyColumn> = emptyList()
+    private var ys = FloatArray(0)
+    private var animating = false
+
+    fun setAnimating(on: Boolean) {
+        if (on == animating) return
+        animating = on
+        if (on) postInvalidateOnAnimation() else invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val viewport = (parent as? View)?.width?.takeIf { it > 0 }
+            ?: (resources.displayMetrics.widthPixels - (20f * d).toInt())
+        colW = viewport / 5f
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    fun setData(list: List<HourlyColumn>) {
+        cols = list
+        columns = list.size
+        loadIcons(list.map { it.iconRes })
+        var mn = Double.MAX_VALUE
+        var mx = -Double.MAX_VALUE
+        for (c in list) { mn = min(mn, c.temp); mx = max(mx, c.temp) }
+        if (list.isEmpty()) { mn = 0.0; mx = 1.0 }
+        if (mx - mn < 1.0) { mn -= 1.0; mx += 1.0 }
+        ys = FloatArray(list.size) { i -> bandY(list[i].temp, mn, mx, 124f * d, 156f * d) }
+        requestLayout()
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (cols.isEmpty()) return
+        canvas.drawLine(0f, 84f * d, width.toFloat(), 84f * d, dividerPaint)
+        for (i in cols.indices) {
+            val c = cols[i]
+            val x = cx(i)
+            if (c.marker != 0) {
+                drawDash(canvas, i, 94f * d, 214f * d)
+            } else if (i == 0) {
+                drawDash(canvas, i, 120f * d, 214f * d)
+            }
+            val probColor = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
+            textSmall.color = probColor
+            val probText = if (c.prob != null) "${c.prob}% " else "— "
+            canvas.drawText(probText, x - 4f * d, 16f * d, textSmall)
+            drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 2f * d, 12f * d, 3.6f * d, probColor)
+            drawAmountBar(canvas, x, 24f * d, 18f * d, 9f * d, c.mm)
+            textSmall.color = mmColor(c.mm)
+            val mmT = mmText(c.mm)
+            canvas.drawText(mmT, x - 4f * d, 54f * d, textSmall)
+            drawDrop(canvas, x + textSmall.measureText(mmT) / 2f + 2f * d, 50f * d, 3.2f * d, textSmall)
+            textSmall.color = 0xFF90A4AE.toInt()
+            val windT = if (c.windMs != null) "${c.windMs.roundToInt()} м/с " else "— "
+            canvas.drawText(windT, x - 4f * d, 68f * d, textSmall)
+            if (c.windMs != null) {
+                drawWindArrow(
+                    canvas, x + textSmall.measureText(windT) / 2f + 3f * d, 64f * d,
+                    c.windDir ?: 0, 4f * d, 0xFF90A4AE.toInt()
                 )
-                v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom)
-                syncHeaderHeight()
-                binding.root.post { syncPushZone() }
-                insets
             }
-            binding.root.post { ViewCompat.requestApplyInsets(binding.root) }
-        }
-
-        private fun setupScenePush() {
-            val zone = binding.sceneTouchZone
-            val scene = binding.headerBlock
-            val cards = binding.cardsDeck
-            var downY = 0f
-            var pushing = false
-            var disallowed = false
-            var capTicked = false
-            var push = 0f
-            zone.setOnTouchListener { _, ev ->
-                when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downY = ev.y
-                        pushing = false
-                        disallowed = false
-                        capTicked = false
-                        push = 0f
-                        applyPush(0f, scene, cards)
-                        true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dy = ev.y - downY
-                        if (!pushing && dy < -pushSlop) {
-                            pushing = true
-                            disallowed = true
-                            zone.parent?.requestDisallowInterceptTouchEvent(true)
-                        }
-                        if (pushing) {
-                            val target = if (dy < 0f) {
-                                val t = -dy
-                                pushCap * (1f - 1f / (1f + t / pushCap))
-                            } else 0f
-                            push += (target - push) * 0.35f
-                            applyPush(push, scene, cards)
-                            if (push >= pushCap * 0.98f && !capTicked) {
-                                capTicked = true
-                                triggerEdgeHaptic()
-                            }
-                        }
-                        true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (disallowed) {
-                            disallowed = false
-                            zone.parent?.requestDisallowInterceptTouchEvent(false)
-                        }
-                        if (pushing) {
-                            pushing = false
-                            push = 0f
-                            scene.animate().scaleY(1f)
-                                .setDuration(300L)
-                                .setInterpolator(OvershootInterpolator(1.2f))
-                                .start()
-                            cards.animate().translationY(0f)
-                                .setDuration(300L)
-                                .setInterpolator(OvershootInterpolator(1.2f))
-                                .start()
-                        }
-                        true
-                    }
-                    else -> false
-                }
+            textTemp.color = 0xFFECEFF1.toInt()
+            canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
+            if (c.marker != 0) {
+                drawSunMarker(canvas, i, 84f * d, rise = c.marker == 1)
             }
         }
-
-        private fun applyPush(push: Float, scene: View, cards: View) {
-            if (scene.height <= 0) return
-            if (scene.pivotY != 0f) scene.pivotY = 0f
-            scene.scaleY = 1f - push / scene.height
-            cards.translationY = -push
-        }
-
-        private fun miniKeys(): List<String> {
-            val raw = prefs.getString("mini_row_slots", null)
-                ?: "wind,humidity,pressure,uv"
-            val parts = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            return (parts + listOf("wind", "humidity", "pressure", "uv")).take(4)
-        }
-
-        private fun miniLabel(key: String): String = when (key) {
-            "wind" -> context.getString(R.string.wind)
-            "humidity" -> context.getString(R.string.humidity)
-            "pressure" -> context.getString(R.string.pressure)
-            "feels" -> context.getString(R.string.feels_like)
-            "uv" -> context.getString(R.string.mini_uv)
-            "visibility" -> context.getString(R.string.mini_visibility)
-            "dew" -> context.getString(R.string.mini_dew)
-            "precip" -> context.getString(R.string.mini_precip)
-            else -> context.getString(R.string.wind)
-        }
-
-        private fun setupMiniChooser() {
-            val options = listOf(
-                "wind", "humidity", "pressure", "uv", "visibility", "feels", "dew", "precip"
-            )
-            for (i in miniTiles.indices) {
-                miniTiles[i].setOnLongClickListener { anchor ->
-                    anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    val keys = miniKeys()
-                    val popup = PopupMenu(context, anchor)
-                    for ((n, key) in options.withIndex()) {
-                        popup.menu.add(0, n, n, miniLabel(key))
-                    }
-                    popup.setOnMenuItemClickListener { item ->
-                        val chosen = options[item.itemId]
-                        val updated = keys.toMutableList()
-                        updated[i] = chosen
-                        prefs.edit().putString("mini_row_slots", updated.joinToString(",")).apply()
-                        applyMini(lastData)
-                        true
-                    }
-                    popup.show()
-                    true
-                }
+        drawCurve(canvas, ys, 0xFF4FC3F7.toInt())
+        val t = SystemClock.uptimeMillis() / 1000f
+        for (i in cols.indices) {
+            val c = cols[i]
+            val x = cx(i)
+            if (c.iconRes != 0) {
+                val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
+                val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
+                drawIcon(canvas, i, 172f * d, 22f * d, dx, dy)
+            }
+            textValue.color = 0xFFECEFF1.toInt()
+            canvas.drawText(c.time, x, 196f * d, textValue)
+            if (c.date != null) {
+                textSmall.color = 0xFF78909C.toInt()
+                canvas.drawText(c.date, x, 210f * d, textSmall)
             }
         }
+        if (animating) postInvalidateOnAnimation()
+    }
+}
 
-        private fun applyMini(data: WeatherData?) {
-            val keys = miniKeys()
-            for (i in 0..3) {
-                val key = keys[i]
-                val label: TextView = miniLabels[i]
-                val value: TextView = miniValues[i]
-                if (data == null) {
-                    label.text = miniLabel(key)
-                    value.text = bigSmall(WeatherFormat.DASH, "")
-                    continue
-                }
-                when (key) {
-                    "wind" -> {
-                        label.text = context.getString(R.string.wind) + " " +
-                            WeatherFormat.windDirection(context, data.windDirection)
-                        val s = WeatherFormat.wind(context, data.windSpeed)
-                        value.text = bigSmall(s.substringBefore(' '), s.substringAfter(' ', ""))
-                    }
-                    "humidity" -> {
-                        label.text = miniLabel(key)
-                        val s = WeatherFormat.percent(data.humidity)
-                        value.text = bigSmall(s.dropLast(1), s.takeLast(1))
-                    }
-                    "pressure" -> {
-                        label.text = miniLabel(key)
-                        val s = WeatherFormat.pressure(context, data.pressure)
-                        value.text = bigSmall(s.substringBefore(' '), s.substringAfter(' ', ""))
-                    }
-                    "feels" -> {
-                        label.text = miniLabel(key)
-                        val s = WeatherFormat.temp(context, data.feelsLike)
-                        value.text = bigSmall(s.dropLast(1), s.takeLast(1))
-                    }
-                    "uv" -> {
-                        label.text = miniLabel(key)
-                        value.text = data.uvIndex?.roundToInt()?.toString() ?: WeatherFormat.DASH
-                    }
-                    "visibility" -> {
-                        label.text = miniLabel(key)
-                        val s = WeatherFormat.visibility(context, data.visibility)
-                        value.text = bigSmall(s.substringBefore(' '), s.substringAfter(' ', ""))
-                    }
-                    "dew" -> {
-                        label.text = miniLabel(key)
-                        val s = WeatherFormat.dewPoint(context, data.dewPoint)
-                        value.text = bigSmall(s.substringBefore(' '), s.substringAfter(' ', ""))
-                    }
-                    "precip" -> {
-                        label.text = miniLabel(key)
-                        val s = WeatherFormat.percent(data.precipitationProb)
-                        value.text = bigSmall(s.dropLast(1), s.takeLast(1))
-                    }
-                    else -> {
-                        label.text = miniLabel("wind")
-                        value.text = bigSmall(WeatherFormat.DASH, "")
-                    }
-                }
-            }
+/** ЕЖЕДНЕВНЫЙ: 5 колонок на экран, масштаб +14%. */
+class DailyStripView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : StripView(context, attrs) {
+
+    override var colW = 72f * d
+    override val stripH = 246f * d
+    private var cols: List<DailyColumn> = emptyList()
+    private var ysMax = FloatArray(0)
+    private var ysMin = FloatArray(0)
+    private var animating = false
+
+    fun setAnimating(on: Boolean) {
+        if (on == animating) return
+        animating = on
+        if (on) postInvalidateOnAnimation() else invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val viewport = (parent as? View)?.width?.takeIf { it > 0 }
+            ?: (resources.displayMetrics.widthPixels - (20f * d).toInt())
+        colW = viewport / 5f
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    fun setData(list: List<DailyColumn>) {
+        cols = list
+        columns = list.size
+        loadIcons(list.map { it.iconRes })
+        var mnMax = Double.MAX_VALUE; var mxMax = -Double.MAX_VALUE
+        var mnMin = Double.MAX_VALUE; var mxMin = -Double.MAX_VALUE
+        for (c in list) {
+            mnMax = min(mnMax, c.max); mxMax = max(mxMax, c.max)
+            mnMin = min(mnMin, c.min); mxMin = max(mxMin, c.min)
         }
+        if (list.isEmpty()) { mnMax = 0.0; mxMax = 1.0; mnMin = 0.0; mxMin = 1.0 }
+        if (mxMax - mnMax < 1.0) { mnMax -= 1.0; mxMax += 1.0 }
+        if (mxMin - mnMin < 1.0) { mnMin -= 1.0; mxMin += 1.0 }
+        ysMax = FloatArray(list.size) { i -> bandY(list[i].max, mnMax, mxMax, 100f * d, 128f * d) }
+        ysMin = FloatArray(list.size) { i -> bandY(list[i].min, mnMin, mxMin, 168f * d, 196f * d) }
+        requestLayout()
+        invalidate()
+    }
 
-        private fun triggerEdgeHaptic() {
-            binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+    override fun onDraw(canvas: Canvas) {
+        if (cols.isEmpty()) return
+        val t = SystemClock.uptimeMillis() / 1000f
+        for (i in cols.indices) {
+            val c = cols[i]
+            val x = cx(i)
+            textValue.color = if (i < 2) 0xFF4FC3F7.toInt() else 0xFFECEFF1.toInt()
+            canvas.drawText(c.day, x, 18f * d, textValue)
+            textSmall.color = 0xFF78909C.toInt()
+            canvas.drawText(c.date, x, 32f * d, textSmall)
+            val dx = if (animating) sin(t * 0.8f + i * 0.7f) * 2f * d else 0f
+            val dy = if (animating) sin(t * 1.3f + i * 1.1f) * 1.5f * d else 0f
+            drawIcon(canvas, i, 52f * d, 26f * d, dx, dy)
+            textSmall.color = 0xFF90A4AE.toInt()
+            canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 78f * d, textSmall)
+            textTemp.color = 0xFFECEFF1.toInt()
+            canvas.drawText(tempLabel(c.max), x, ysMax[i] - 6f * d, textTemp)
+            textTemp.color = 0xFF90A4AE.toInt()
+            canvas.drawText(tempLabel(c.min), x, ysMin[i] + 14f * d, textTemp)
         }
-
-        private fun refreshHint(hsv: HorizontalScrollView, hint: ScrollHintArrowView) {
-            val maxScroll = max(0, (hsv.getChildAt(0)?.width ?: 0) - hsv.width)
-            if (maxScroll <= 0) {
-                hint.visibility = View.GONE
-                return
-            }
-            hint.visibility = View.VISIBLE
-            val x = hsv.scrollX
-            hint.mode = when {
-                x <= 0 -> 0
-                x >= maxScroll - 1 -> 2
-                else -> 1
-            }
-        }
-
-        private fun checkAstronomyVisibility() {
-            val card = binding.cardAstronomy
-            if (card.height <= 0) return
-            val vis = card.getGlobalVisibleRect(visibleRect) &&
-                visibleRect.height() > card.height / 3
-            if (vis && !astronomyWasVisible) binding.sunArcView.replay()
-            astronomyWasVisible = vis
-        }
-
-        private fun setupScrollHaptics() {
-            if (scrollListenersAttached) return
-            scrollListenersAttached = true
-            val rubber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                View.OVER_SCROLL_ALWAYS
+        drawCurve(canvas, ysMax, 0xFFFF9800.toInt())
+        drawCurve(canvas, ysMin, 0xFF4FC3F7.toInt())
+        for (i in cols.indices) {
+            val c = cols[i]
+            val x = cx(i)
+            textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
+            if (c.prob != null) {
+                val probText = "${c.prob}%"
+                val textW = textSmall.measureText(probText)
+                drawDrop(canvas, x + textW / 2f + 8f * d, 228f * d, 4.2f * d, textSmall)
+                canvas.drawText(probText, x, 232f * d, textSmall)
             } else {
-                View.OVER_SCROLL_NEVER
+                canvas.drawText("—", x, 232f * d, textSmall)
             }
-            binding.scrollContent.overScrollMode = rubber
-            binding.hourlyScroll.overScrollMode = rubber
-            binding.dailyScroll.overScrollMode = rubber
-            val haptic = { triggerEdgeHaptic() }
-            fun attachHorizontal(
-                hsv: HorizontalScrollView,
-                hint: ScrollHintArrowView,
-                strip: View
-            ) {
-                var leftNotified = false
-                var rightNotified = false
-                hsv.setOnScrollChangeListener { v, scrollX, _, _, _ ->
-                    val maxScroll = max(0, (v as ViewGroup).getChildAt(0).width - v.width)
-                    val isLeft = scrollX <= 0
-                    val isRight = scrollX >= maxScroll - 1
-                    if (isLeft && !leftNotified) { haptic(); leftNotified = true }
-                    else if (!isLeft) leftNotified = false
-                    if (isRight && !rightNotified) { haptic(); rightNotified = true }
-                    else if (!isRight) rightNotified = false
-                    refreshHint(hsv, hint)
-                }
-                hsv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                    refreshHint(hsv, hint)
-                }
-                strip.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                    refreshHint(hsv, hint)
-                }
-                hsv.post { refreshHint(hsv, hint) }
+        }
+        if (animating) postInvalidateOnAnimation()
+    }
+}
+
+class ScrollHintArrowView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : View(context, attrs) {
+
+    private val d = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    var mode = 0
+        set(v) {
+            if (field != v) {
+                field = v
+                invalidate()
             }
-            fun attachVertical(sv: ScrollView) {
-                var topNotified = false
-                var bottomNotified = false
-                sv.setOnScrollChangeListener { v, _, scrollY, _, _ ->
-                    val maxScroll = max(0, (v as ViewGroup).getChildAt(0).height - v.height)
-                    val isTop = scrollY <= 0
-                    val isBottom = scrollY >= maxScroll - 1
-                    if (isTop && !topNotified) { haptic(); topNotified = true }
-                    else if (!isTop) topNotified = false
-                    if (isBottom && !bottomNotified) { haptic(); bottomNotified = true }
-                    else if (!isBottom) bottomNotified = false
-                    binding.sceneTouchZone.visibility = if (isTop) View.VISIBLE else View.GONE
-                    checkAstronomyVisibility()
-                }
-            }
-            attachHorizontal(binding.hourlyScroll, binding.hourlyHint, binding.hourlyStrip)
-            attachHorizontal(binding.dailyScroll, binding.dailyHint, binding.dailyStrip)
-            attachVertical(binding.scrollContent)
         }
 
-        private fun bigSmall(value: String, unit: String): CharSequence {
-            if (unit.isEmpty()) return value
-            val sb = SpannableStringBuilder(value)
-            val start = sb.length
-            sb.append(' ').append(unit)
-            sb.setSpan(RelativeSizeSpan(0.62f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            return sb
-        }
+    init {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.6f * d
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.color = 0xFFB0BEC5.toInt()
+    }
 
-        fun bind(city: City, data: WeatherData?) {
-            val b = binding
-            lastData = data
-            val rawName = city.name
-            val comma = rawName.indexOf(',')
-            b.textCity.text = if (comma > 0) rawName.substring(0, comma).trim() else rawName
-            val district = if (comma > 0) rawName.substring(comma + 1).trim() else null
-            if (district != null) {
-                b.textDistrict.visibility = View.VISIBLE
-                b.textDistrict.text = district
-            } else {
-                b.textDistrict.visibility = View.GONE
-            }
-            if (city.region != null) {
-                b.textRegion.visibility = View.VISIBLE
-                b.textRegion.text = city.region
-            } else {
-                b.textRegion.visibility = View.GONE
-            }
-            if (data == null) {
-                b.textBigTemp.text = WeatherFormat.DASH
-                b.textCondition.text = context.getString(R.string.no_data)
-                b.textFeelsLike.text = ""
-                b.textUpdated.text = context.getString(R.string.loading)
-                applyMini(null)
-                b.sceneView.setWeather(3200, true, 0.0, 0)
-                b.hourlyStrip.setData(emptyList())
-                b.dailyStrip.setData(emptyList())
-                b.sunArcView.setSunTimes(0L, 0L)
-                tilesAdapter.submit(null)
-                bindAstronomy(null)
-                b.textAsOf.text = diagnosticText ?: ""
-                b.root.post { syncHeaderHeight() }
-                return
-            }
-            val day = isDayNow(data)
-            b.textBigTemp.text = WeatherFormat.temp(context, data.temperature)
-            b.textCondition.text = data.description
-            b.textFeelsLike.text = context.getString(R.string.feels_like) + " " +
-                WeatherFormat.temp(context, data.feelsLike)
-            b.textUpdated.text = WeatherFormat.updatedAgo(
-                context,
-                if (data.observationTime > 0) data.observationTime else System.currentTimeMillis()
-            )
-            applyMini(data)
-            b.sceneView.setWeather(data.conditionCode, day, data.windSpeed, data.windDirection)
-            b.hourlyStrip.setData(buildHourlyColumns(data))
-            b.dailyStrip.setData(data.dailyForecast.map { d ->
-                DailyColumn(
-                    day = WeatherFormat.dayLabel(context, d.date),
-                    date = WeatherFormat.shortDate(d.date),
-                    desc = WeatherIcons.conditionName(context, d.conditionCode),
-                    iconRes = WeatherIcons.iconFor(d.conditionCode, true),
-                    max = d.tempMax,
-                    min = d.tempMin,
-                    prob = if (d.precipProb >= 0) d.precipProb else null,
-                    code = d.conditionCode,
-                    windMs = d.windSpeed,
-                    windDir = d.windDirection,
-                    mm = d.precipMm
-                )
-            })
-            tilesAdapter.submit(data)
-            bindAstronomy(data)
-            val asOfTime = if (data.observationTime > 0) data.observationTime
-            else System.currentTimeMillis()
-            b.textAsOf.text = context.getString(
-                R.string.as_of,
-                WeatherFormat.shortDate(asOfTime) + ", " + WeatherFormat.time(asOfTime)
-            )
-            b.root.post { syncHeaderHeight() }
-        }
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val s = (16f * d).toInt()
+        setMeasuredDimension(resolveSize(s, widthMeasureSpec), resolveSize(s, heightMeasureSpec))
+    }
 
-        private fun bindAstronomy(data: WeatherData?) {
-            val b = binding
-            if (data == null) {
-                b.textDayLength.text = ""
-                b.textMoonPhase.text = WeatherFormat.moonPhaseName(context)
-                b.moonView.setPhase(WeatherFormat.moonIllumination(), waxing = true)
-                b.sunArcView.setSunTimes(0L, 0L)
-                return
-            }
-            b.textDayLength.text = context.getString(R.string.day_length) + ": " +
-                WeatherFormat.dayLength(context, data.sunrise, data.sunset)
-            b.textMoonPhase.text = WeatherFormat.moonPhaseName(context)
-            val phaseIndex = WeatherFormat.moonPhaseIndex()
-            b.moonView.setPhase(WeatherFormat.moonIllumination(), waxing = phaseIndex in 1..3)
-            b.sunArcView.setSunTimes(data.sunrise, data.sunset)
-            b.sunArcView.replay()
+    override fun onDraw(canvas: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val half = if (mode == 1) 7.5f * d else 5f * d
+        val hw = 3f * d
+        val hh = 2.6f * d
+        path.reset()
+        path.moveTo(cx - half, cy)
+        path.lineTo(cx + half, cy)
+        if (mode == 0 || mode == 1) {
+            path.moveTo(cx + half - hw, cy - hh)
+            path.lineTo(cx + half, cy)
+            path.lineTo(cx + half - hw, cy + hh)
         }
+        if (mode == 2 || mode == 1) {
+            path.moveTo(cx - half + hw, cy - hh)
+            path.lineTo(cx - half, cy)
+            path.lineTo(cx - half + hw, cy + hh)
+        }
+        canvas.drawPath(path, paint)
+    }
+}
 
-        private fun isDayNow(data: WeatherData): Boolean {
-            val now = System.currentTimeMillis()
-            if (data.sunrise > 0 && data.sunset > data.sunrise) {
-                return now in data.sunrise..data.sunset
+object EdgeSpring {
+    private const val SQUASH_H = 0.985f
+    private const val SQUASH_V = 0.99f
+    private const val SQUASH_MS = 90L
+    private const val RETURN_MS = 260L
+
+    fun squashHorizontal(view: View, edgeSign: Int) {
+        if (view.scaleX != 1f) return
+        if (view.width == 0) return
+        val px = if (edgeSign < 0) 0f else view.width.toFloat()
+        if (view.pivotX != px) view.pivotX = px
+        view.animate()
+            .scaleX(SQUASH_H)
+            .setDuration(SQUASH_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                view.animate()
+                    .scaleX(1f)
+                    .setDuration(RETURN_MS)
+                    .setInterpolator(OvershootInterpolator(3f))
+                    .start()
             }
-            data.hourlyForecast.firstOrNull()?.let { return it.isDay }
-            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            return hour in 7..20
-        }
+            .start()
+    }
+
+    fun squashBottom(view: View) {
+        if (view.scaleY != 1f) return
+        if (view.height == 0) return
+        val py = view.height.toFloat()
+        if (view.pivotY != py) view.pivotY = py
+        view.animate()
+            .scaleY(SQUASH_V)
+            .setDuration(SQUASH_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                view.animate()
+                    .scaleY(1f)
+                    .setDuration(RETURN_MS)
+                    .setInterpolator(OvershootInterpolator(3f))
+                    .start()
+            }
+            .start()
     }
 }
