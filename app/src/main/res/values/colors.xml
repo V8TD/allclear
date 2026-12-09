@@ -7,6 +7,9 @@
     <color name="text_primary_dark_bg">#FFFFFFFF</color>
     <color name="text_secondary_dark_bg">#B3FFFFFF</color>
 
+    <!-- ОДИН общий цвет: иконки плиток + компас. Меняешь здесь — меняется везде. -->
+    <color name="tile_content">#B3FFFFFF</color>
+
     <!-- Фон страницы и «растворение» низа сцены: ОДИН цвет, чтобы не было шва -->
     <color name="page_background">#FF1A222C</color>
 
