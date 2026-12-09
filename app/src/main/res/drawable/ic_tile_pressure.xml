@@ -3,11 +3,12 @@
     android:height="24dp"
     android:viewportWidth="72"
     android:viewportHeight="72">
-    <!-- Барометр: замкнутый круг (не «подрезанная дуга») + кольцо + стрелка -->
+    <!-- Прежний барометр: открытая дуга + кольцо + стрелка -->
     <path
-        android:pathData="M36 6a30 30 0 1 0 0 60a30 30 0 1 0 0-60"
+        android:pathData="M12.7 63.6a31 31 0 1 1 46.6 0"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="4.8"
+        android:strokeLineCap="round"
         android:fillColor="#00000000" />
     <path
         android:pathData="M36 37.8a5.2 5.2 0 1 0 0 10.4a5.2 5.2 0 1 0 0-10.4"
@@ -15,7 +16,7 @@
         android:strokeWidth="4.8"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M39.5 39.5L48 28"
+        android:pathData="M38.8 38.6L46.1 27.4"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="4.8"
         android:strokeLineCap="round"
