@@ -38,5 +38,12 @@
         android:layout_marginStart="8dp"
         android:importantForAccessibility="no"
         android:src="@drawable/ic_weather_na"
-        android:tint="@color/white_70" />
+        android:tint="@color/text_secondary_dark_bg" />
+
+    <com.v8td.allclear.ui.CompassView
+        android:id="@+id/tileCompass"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="6dp"
+        android:visibility="gone" />
 </LinearLayout>
