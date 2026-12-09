@@ -6,14 +6,15 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.graphics.PathParser
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
  * Указатель направления ветра (левый край плитки ветра).
- * 8 делений + подписи N/NE/E/SE/S/SW/W/NW (N вверху), всё в цвет подписи плитки.
- * Стрелка МОНОХРОМНАЯ, вида «>--->», короткая (не перекрывает буквы),
- * указывает КУДА дует (направление + 180°).
+ * Как у приборов: риски ВНУТРИ шкалы, буквы СНАРУЖИ (N вверху).
+ * Стрелка — закрашенный «навигационный» указатель (точный путь из SVG),
+ * монохромная в цвет подписи, показывает КУДА дует (направление + 180°).
  */
 class CompassView @JvmOverloads constructor(
     context: Context,
@@ -21,29 +22,33 @@ class CompassView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     private val d = resources.displayMetrics.density
-    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shaftPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val needle = Path()
+    private val needlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val needlePath: Path = PathParser.createPathFromPathData(ARROW_SOLID)
     private var dir = 0
 
     private val labels = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
+    companion object {
+        /** Закрашенный навигационный указатель (вариант 2), viewBox 24x24, остриё вверх. */
+        private const val ARROW_SOLID =
+            "M12 2c-.13 0-.26.05-.36.15-.05.05-.08.11-.11.17L3.95 21.26" +
+            "c-.07.19-.03.4.12.55.17.17.45.19.65.04L12 16.4l7.28 5.45" +
+            "c.18.14.42.14.6 0 .02-.01.04-.03.05-.04.15-.15.19-.36.12-.54" +
+            "L12.47 2.32c-.03-.06-.06-.12-.11-.17-.1-.1-.23-.15-.36-.15Z"
+    }
+
     init {
-        markPaint.style = Paint.Style.STROKE
-        markPaint.strokeWidth = 1.4f * d
-        markPaint.strokeCap = Paint.Cap.ROUND
-        markPaint.color = 0xB3FFFFFF.toInt()
+        tickPaint.style = Paint.Style.STROKE
+        tickPaint.strokeWidth = 1.4f * d
+        tickPaint.strokeCap = Paint.Cap.ROUND
+        tickPaint.color = 0xB3FFFFFF.toInt()
         labelPaint.textSize = 6f * d
         labelPaint.textAlign = Paint.Align.CENTER
         labelPaint.color = 0xB3FFFFFF.toInt()
-        shaftPaint.style = Paint.Style.STROKE
-        shaftPaint.strokeWidth = 2f * d
-        shaftPaint.strokeCap = Paint.Cap.ROUND
-        shaftPaint.color = 0xB3FFFFFF.toInt()
-        headPaint.style = Paint.Style.FILL
-        headPaint.color = 0xB3FFFFFF.toInt()
+        needlePaint.style = Paint.Style.FILL
+        needlePaint.color = 0xB3FFFFFF.toInt()
     }
 
     fun setDirection(deg: Int) {
@@ -60,16 +65,19 @@ class CompassView @JvmOverloads constructor(
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy) - 1f * d
+
         for (k in 0 until 8) {
             val a = Math.toRadians(k * 45.0)
             val sx = sin(a).toFloat()
             val cyr = cos(a).toFloat()
+            // Риски ВНУТРИ шкалы.
             canvas.drawLine(
-                cx + sx * r, cy - cyr * r,
-                cx + sx * (r - 2.5f * d), cy - cyr * (r - 2.5f * d),
-                markPaint
+                cx + sx * (r - 8f * d), cy - cyr * (r - 8f * d),
+                cx + sx * (r - 11f * d), cy - cyr * (r - 11f * d),
+                tickPaint
             )
-            val lr = r - 7f * d
+            // Буквы СНАРУЖИ.
+            val lr = r - 3f * d
             canvas.drawText(
                 labels[k],
                 cx + sx * lr,
@@ -77,24 +85,17 @@ class CompassView @JvmOverloads constructor(
                 labelPaint
             )
         }
-        // Короткая монохромная стрелка «>--->», указывает КУДА дует.
-        val l = r - 13f * d
+
+        // Стрелка между рисками и центром, остриём КУДА дует.
+        val tip = r - 12f * d
+        val s = tip / 10f   // остриё SVG на (12,2): расстояние от центра 10
         canvas.save()
-        canvas.rotate((dir + 180).toFloat(), cx, cy)
-        canvas.drawLine(cx, cy + l, cx, cy - l + 4f * d, shaftPaint)
-        // Оперение хвоста.
-        canvas.drawLine(cx, cy + l, cx - 2.4f * d, cy + l - 4f * d, shaftPaint)
-        canvas.drawLine(cx, cy + l, cx + 2.4f * d, cy + l - 4f * d, shaftPaint)
-        canvas.drawLine(cx, cy + l - 3f * d, cx - 2f * d, cy + l - 6.5f * d, shaftPaint)
-        canvas.drawLine(cx, cy + l - 3f * d, cx + 2f * d, cy + l - 6.5f * d, shaftPaint)
-        // Остриё.
-        needle.reset()
-        needle.moveTo(cx, cy - l)
-        needle.lineTo(cx - 2.6f * d, cy - l + 5f * d)
-        needle.lineTo(cx + 2.6f * d, cy - l + 5f * d)
-        needle.close()
-        canvas.drawPath(needle, headPaint)
+        canvas.translate(cx, cy)
+        canvas.rotate((dir + 180).toFloat())
+        canvas.scale(s, s)
+        canvas.translate(-12f, -12f)
+        canvas.drawPath(needlePath, needlePaint)
         canvas.restore()
-        canvas.drawCircle(cx, cy, 1.6f * d, headPaint)
+        canvas.drawCircle(cx, cy, 1.6f * d, needlePaint)
     }
 }
