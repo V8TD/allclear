@@ -22,15 +22,21 @@ import kotlin.math.roundToInt
 
 /**
  * Плитки «Подробности» (сетка 2 колонки).
- * ВЕТЕР — первая, на всю ширину: слева компас-указатель направления,
+ * ВЕТЕР — первая, на всю ширину: слева монохромный компас-указатель (куда дует),
  * в середине значение в одну строку, справа иконка ветра.
  * Остальные 12 — настраиваемый порядок; ДЛИТЕЛЬНОЕ НАЖАТИЕ = обмен местами.
- * Давление: число крупно + единица мелко. Иконки в цвет подписи (тинт в раскладке).
+ * ДАВЛЕНИЕ — две строки: число крупно, единица ниже (без многоточия).
+ * Иконки в цвет НАЗВАНИЯ плитки (тинт в раскладке).
  */
 class DetailTilesAdapter(private val context: Context) :
     RecyclerView.Adapter<DetailTilesAdapter.Holder>() {
 
-    private data class Tile(val label: String, val value: CharSequence, val icon: Int)
+    private data class Tile(
+        val key: String,
+        val label: String,
+        val value: CharSequence,
+        val icon: Int
+    )
 
     private val tiles = mutableListOf<Tile>()
     private var lastData: WeatherData? = null
@@ -93,12 +99,14 @@ class DetailTilesAdapter(private val context: Context) :
         else -> R.drawable.ic_tile_wind
     }
 
+    /** Давление: число крупно (≈23sp), единица второй строкой (≈13sp) — без многоточия. */
     private fun pressureValue(hpa: Double): CharSequence {
         val mm = (hpa * 0.750062).roundToInt()
         val sb = SpannableStringBuilder("$mm")
+        sb.setSpan(RelativeSizeSpan(1.3f), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val start = sb.length
-        sb.append(" мм рт. ст.")
-        sb.setSpan(RelativeSizeSpan(0.62f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.append("\nмм рт. ст.")
+        sb.setSpan(RelativeSizeSpan(0.72f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return sb
     }
 
@@ -126,8 +134,8 @@ class DetailTilesAdapter(private val context: Context) :
         lastData = data
         tiles.clear()
         if (data != null) {
-            tiles.add(Tile(label("wind"), value("wind", data), icon("wind")))
-            for (k in slots()) tiles.add(Tile(label(k), value(k, data), icon(k)))
+            tiles.add(Tile("wind", label("wind"), value("wind", data), icon("wind")))
+            for (k in slots()) tiles.add(Tile(k, label(k), value(k, data), icon(k)))
         }
         notifyDataSetChanged()
     }
@@ -181,6 +189,7 @@ class DetailTilesAdapter(private val context: Context) :
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val tile = tiles[position]
         holder.binding.tileLabel.text = tile.label
+        holder.binding.tileValue.maxLines = if (tile.key == "pressure") 2 else 1
         holder.binding.tileValue.text = tile.value
         holder.binding.tileIcon.setImageResource(tile.icon)
         if (position == 0) {
