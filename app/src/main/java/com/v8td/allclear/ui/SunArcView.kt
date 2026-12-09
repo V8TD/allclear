@@ -17,14 +17,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * ПОЛУКРУГ солнца (правая половина карточки «Астрономия»), как в WM8.
- * Горбатая дуга-полукруг на двух ножках: восход слева, закат справа.
- * Положение солнца отображается с запасом 6%..94% дуги — у краёв всегда
- * остаётся расстояние до ножек (как у WM8), солнце не «упирается».
- * Приглушённый световой купол; пройденный путь сплошной, остаток пунктиром;
- * у точки мягкий ореол и лучики. Времена — шрифтом значений плиток, внутри
- * арки у ножек, сдвинуты к центру (солнце их не перекрывает).
- * ОДНОРАЗОВЫЙ ПРОБЕГ ~2 с (замедлен вдвое+), затем статика.
+ * ПОЛУКРУГ солнца (правая половина «Астрономии»), как в WM8.
+ * ШЛЕЙФ СВЕТА: освещение только под ПРОЙДЕННОЙ частью дуги (тянется за солнцем).
+ * На концах дуги точки-ограничители (толще линии).
+ * Ночью после заката белый кружок лежит на ПРАВОМ конце; после полуночи — на ЛЕВОМ;
+ * днём — солнце с лучиками и ореолом (запас 6%..94%).
+ * Пройденный путь сплошной, остаток пунктиром; времена внутри арки у краёв.
+ * Одноразовый пробег ~2 с при возврате карточки, затем статика.
  */
 class SunArcView @JvmOverloads constructor(
     context: Context,
@@ -37,6 +36,7 @@ class SunArcView @JvmOverloads constructor(
 
     private val arcSolidPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val arcDashPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stopPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val domePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -60,13 +60,14 @@ class SunArcView @JvmOverloads constructor(
         arcDashPaint.color = 0x66FFFFFF
         arcDashPaint.strokeCap = Paint.Cap.ROUND
         arcDashPaint.pathEffect = DashPathEffect(floatArrayOf(4f * d, 4f * d), 0f)
+        stopPaint.style = Paint.Style.FILL
+        stopPaint.color = 0x99FFFFFF
         domePaint.style = Paint.Style.FILL
         dotPaint.style = Paint.Style.FILL
         rayPaint.style = Paint.Style.STROKE
         rayPaint.strokeWidth = 1.6f * d
         rayPaint.strokeCap = Paint.Cap.ROUND
         glowPaint.style = Paint.Style.FILL
-        // Шрифт как у значений плиток: белый, крупный.
         textPaint.textSize = 18f * d
         textPaint.color = 0xFFECEFF1.toInt()
     }
@@ -77,7 +78,6 @@ class SunArcView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** Одноразовый пробег солнца от восхода до текущего положения (~2 с). */
     fun replay() {
         if (sunrise <= 0L || sunset <= sunrise) return
         animStart = SystemClock.uptimeMillis()
@@ -97,44 +97,61 @@ class SunArcView @JvmOverloads constructor(
         val r = minOf((w - 2f * pad) / 2f, baseY - pad)
         if (r <= 0f) return
         val cx = w / 2f
+        val left = cx - r
+        val right = cx + r
         arcRect.set(cx - r, baseY - r, cx + r, baseY + r)
 
         val now = System.currentTimeMillis()
+        val day = now in sunrise..sunset
+        val afterSunset = now > sunset
         val targetT = ((now - sunrise).toDouble() / (sunset - sunrise).toDouble())
             .coerceIn(0.0, 1.0).toFloat()
-        val displayT = if (animating) {
+        val displayT = if (animating && day) {
             val k = ((SystemClock.uptimeMillis() - animStart) / 2000f).coerceIn(0f, 1f)
             if (k >= 1f) animating = false
             val ease = 1f - (1f - k) * (1f - k) * (1f - k)
             targetT * ease
         } else targetT
-        // Запас у краёв: солнце ходит в пределах 6%..94% дуги.
         val sunT = 0.06f + 0.88f * displayT
-        val day = now in sunrise..sunset
 
-        // Приглушённый световой купол под полукругом.
+        // Шлейф света: только под пройденной частью (днём), ночью — тусклый полный купол.
         val dk = "$w,$h,$day"
         if (dk != domeKey) {
             domeKey = dk
             domePaint.shader = LinearGradient(
                 0f, baseY - r, 0f, baseY,
                 if (day) intArrayOf(0x1FFFD54F, 0x10FFD54F, 0x05FFD54F)
-                else intArrayOf(0x10B0BEC5, 0x05B0BEC5, 0x00B0BEC5),
+                else intArrayOf(0x0DB0BEC5, 0x04B0BEC5, 0x00B0BEC5),
                 floatArrayOf(0f, 0.6f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
         domePath.reset()
-        domePath.addArc(arcRect, 180f, 180f)
-        domePath.close()
+        if (day) {
+            domePath.moveTo(left, baseY)
+            domePath.arcTo(arcRect, 180f, 180f * sunT)
+            val ang0 = Math.toRadians((180f + 180f * sunT).toDouble())
+            domePath.lineTo(cx + (r * cos(ang0)).toFloat(), baseY)
+            domePath.close()
+        } else {
+            domePath.addArc(arcRect, 180f, 180f)
+            domePath.close()
+        }
         canvas.drawPath(domePath, domePaint)
 
-        // Пройденный путь — сплошной; остаток — пунктир.
-        if (sunT > 0f) canvas.drawArc(arcRect, 180f, 180f * sunT, false, arcSolidPaint)
-        if (sunT < 1f) canvas.drawArc(arcRect, 180f + 180f * sunT, 180f * (1f - sunT), false, arcDashPaint)
+        // Пройденный путь сплошной, остаток пунктиром; ночью — целиком соответственно.
+        val solidT = if (day) sunT else if (afterSunset) 1f else 0f
+        if (solidT > 0f) canvas.drawArc(arcRect, 180f, 180f * solidT, false, arcSolidPaint)
+        if (solidT < 1f) canvas.drawArc(arcRect, 180f + 180f * solidT, 180f * (1f - solidT), false, arcDashPaint)
 
-        // Точка солнца на полукруге (с запасом у краёв).
-        val ang = Math.toRadians((180f + 180f * sunT).toDouble())
+        // Точки-ограничители на концах дуги.
+        canvas.drawCircle(left, baseY, 2.5f * d, stopPaint)
+        canvas.drawCircle(right, baseY, 2.5f * d, stopPaint)
+
+        // Положение: днём солнце с запасом; ночью белый кружок на конце шкалы.
+        val ang = Math.toRadians(
+            (if (day) 180f + 180f * sunT else if (afterSunset) 360f else 180f).toDouble()
+        )
         val x = cx + (r * cos(ang)).toFloat()
         val y = baseY + (r * sin(ang)).toFloat()
 
@@ -167,11 +184,11 @@ class SunArcView @JvmOverloads constructor(
         }
         canvas.drawCircle(x, y, 5f * d, dotPaint)
 
-        // Времена ВНУТРИ арки у ножек, сдвинуты к центру (солнце не перекрывает).
+        // Времена внутри арки, раздвинуты к краям.
         textPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(WeatherFormat.time(sunrise), cx - r + 26f * d, baseY - 6f * d, textPaint)
+        canvas.drawText(WeatherFormat.time(sunrise), left + 18f * d, baseY - 6f * d, textPaint)
         textPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText(WeatherFormat.time(sunset), cx + r - 26f * d, baseY - 6f * d, textPaint)
+        canvas.drawText(WeatherFormat.time(sunset), right - 18f * d, baseY - 6f * d, textPaint)
 
         if (animating) postInvalidateOnAnimation()
     }
