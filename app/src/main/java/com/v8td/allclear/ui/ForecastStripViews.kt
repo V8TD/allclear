@@ -50,15 +50,11 @@ data class DailyColumn(
 )
 
 /**
- * База лент WM8, «воздушная», масштаб +10%.
- * МАРКЕР ВОСХОДА/ЗАКАТА: черта-горизонт + ВЕРХНЯЯ половинка солнца на линии +
- * лучики над линией; НИЖЕ — залитый равнобедренный треугольник-стрелка
- * (восход остриём вверх, закат остриём вниз) с НЕБОЛЬШИМ ПРОСВЕТОМ от солнца,
- * чтобы знак читался раздельно, а не одной кляксой.
- * Пунктир колонки восхода/заката продлён ВВЕРХ до значка (стартует чуть ниже
- * стрелки) и идёт через кривую вниз к времени: пунктир = момент восхода/заката.
+ * База лент WM8, «воздушная», масштаб +15% (SCALE 1.15).
+ * ОБЕ ленты: ровно 5 колонок на экран (colW = viewport/5).
+ * МАРКЕР ВОСХОДА/ЗАКАТА: черта-горизонт + верхняя половинка солнца + лучики;
+ * ниже с просветом залитый треугольник (восход вверх, закат вниз).
  * Блок данных (% зонтик / столбик мм / мм капля / м/с флюгер) — во всех колонках.
- * Иконки выровнены по ширине правкой векторов → рисуем одним размером.
  */
 open class StripView @JvmOverloads constructor(
     context: Context,
@@ -66,7 +62,7 @@ open class StripView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     companion object {
-        private const val SCALE = 1.1f
+        private const val SCALE = 1.15f
     }
 
     protected val d = resources.displayMetrics.density * SCALE
@@ -74,6 +70,7 @@ open class StripView @JvmOverloads constructor(
     protected var columns = 0
     protected open val colW = 58f * d
     protected open val stripH = 150f * d
+
     protected val textSmall = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val textValue = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val textTemp = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -94,7 +91,6 @@ open class StripView @JvmOverloads constructor(
     protected val glyphRect = RectF()
     protected val barRect = RectF()
     protected val windArrowPath = Path()
-
     private var tDownX = 0f
     private var tDownY = 0f
 
@@ -292,26 +288,17 @@ open class StripView @JvmOverloads constructor(
         canvas.drawLine(x, fromY, x, toY, dashPaint)
     }
 
-    /**
-     * Восход/закат: черта-горизонт + верхняя половинка солнца на линии + лучики;
-     * ниже — треугольник-стрелка с НЕБОЛЬШИМ ПРОСВЕТОМ (gap) от солнца,
-     * чтобы солнце и стрелка читались раздельно.
-     */
     protected fun drawSunMarker(canvas: Canvas, i: Int, y: Float, rise: Boolean) {
         val x = cx(i)
         val r = 6f * d
-        // Горизонт (локальный, ярче общей разделительной линии).
         canvas.drawLine(x - 8f * d, y, x + 8f * d, y, markerStrokePaint)
-        // Тело: верхняя половинка солнца, плоской стороной НА линии.
         markerRect.set(x - r, y - r, x + r, y + r)
         canvas.drawArc(markerRect, 180f, 180f, true, markerPaint)
-        // Лучики, чуть выступающие над линией.
         canvas.drawLine(x, y - r - 1f * d, x, y - r - 3.5f * d, markerStrokePaint)
         canvas.drawLine(x - r * 0.7f - 1f * d, y - r * 0.7f - 1f * d,
             x - r * 0.7f - 3f * d, y - r * 0.7f - 3f * d, markerStrokePaint)
         canvas.drawLine(x + r * 0.7f + 1f * d, y - r * 0.7f - 1f * d,
             x + r * 0.7f + 3f * d, y - r * 0.7f - 3f * d, markerStrokePaint)
-        // Треугольник-стрелка ниже горизонта, с просветом от солнца.
         val tw = 5f * d
         val th = 6f * d
         val top = y + 2.5f * d
@@ -331,21 +318,16 @@ open class StripView @JvmOverloads constructor(
 }
 
 /**
- * ПОЧАСОВОЙ: блок данных во всех колонках → линия (на ней маркеры) →
- * просторная кривая (температура всех колонок над кривой) → иконка в каждой
- * колонке одним размером → время → дата.
- * Пунктир: у «Сейчас» — от кривой вниз; у восхода/заката — ПРОДЛЁН ВВЕРХ
- * до значка (стартует чуть ниже стрелки) и идёт через кривую вниз к времени.
- * Высота 220dp (×1.1).
+ * ПОЧАСОВОЙ: РОВНО 5 колонок на экран, масштаб +15%.
+ * Блок данных во всех колонках → линия (маркеры) → кривая → иконка → время → дата.
  */
 class HourlyStripView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : StripView(context, attrs) {
 
-    override val colW = 58f * d
+    override var colW = 58f * d
     override val stripH = 220f * d
-
     private var cols: List<HourlyColumn> = emptyList()
     private var ys = FloatArray(0)
     private var animating = false
@@ -354,6 +336,13 @@ class HourlyStripView @JvmOverloads constructor(
         if (on == animating) return
         animating = on
         if (on) postInvalidateOnAnimation() else invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val viewport = (parent as? View)?.width?.takeIf { it > 0 }
+            ?: (resources.displayMetrics.widthPixels - (20f * d).toInt())
+        colW = viewport / 5f
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     fun setData(list: List<HourlyColumn>) {
@@ -376,7 +365,6 @@ class HourlyStripView @JvmOverloads constructor(
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            // Пунктир: у маркеров продлён вверх до значка восхода/заката.
             if (c.marker != 0) {
                 drawDash(canvas, i, 94f * d, 214f * d)
             } else if (i == 0) {
@@ -384,7 +372,7 @@ class HourlyStripView @JvmOverloads constructor(
             }
             val probColor = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
             textSmall.color = probColor
-            val probText = if (c.prob != null) "${c.prob}%" else "—"
+            val probText = if (c.prob != null) "${c.prob}% " else "— "
             canvas.drawText(probText, x - 4f * d, 16f * d, textSmall)
             drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 2f * d, 12f * d, 3.6f * d, probColor)
             drawAmountBar(canvas, x, 24f * d, 18f * d, 9f * d, c.mm)
@@ -393,7 +381,7 @@ class HourlyStripView @JvmOverloads constructor(
             canvas.drawText(mmT, x - 4f * d, 54f * d, textSmall)
             drawDrop(canvas, x + textSmall.measureText(mmT) / 2f + 2f * d, 50f * d, 3.2f * d, textSmall)
             textSmall.color = 0xFF90A4AE.toInt()
-            val windT = if (c.windMs != null) "${c.windMs.roundToInt()} м/с" else "—"
+            val windT = if (c.windMs != null) "${c.windMs.roundToInt()} м/с " else "— "
             canvas.drawText(windT, x - 4f * d, 68f * d, textSmall)
             if (c.windMs != null) {
                 drawWindArrow(
@@ -428,7 +416,7 @@ class HourlyStripView @JvmOverloads constructor(
     }
 }
 
-/** ЕЖЕДНЕВНЫЙ: день/дата/иконка(одним размером)/описание/кривые/%+капля. 246dp. */
+/** ЕЖЕДНЕВНЫЙ: РОВНО 5 колонок на экран, масштаб +15%. */
 class DailyStripView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -436,7 +424,6 @@ class DailyStripView @JvmOverloads constructor(
 
     override var colW = 72f * d
     override val stripH = 246f * d
-
     private var cols: List<DailyColumn> = emptyList()
     private var ysMax = FloatArray(0)
     private var ysMin = FloatArray(0)
@@ -521,7 +508,6 @@ class ScrollHintArrowView @JvmOverloads constructor(
     private val d = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
-
     var mode = 0
         set(v) {
             if (field != v) {
