@@ -6,15 +6,18 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.PathParser
+import com.v8td.allclear.R
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
  * Указатель направления ветра (левый край плитки ветра).
- * Как у приборов: риски ВНУТРИ шкалы, буквы СНАРУЖИ (N вверху).
- * Стрелка — закрашенный «навигационный» указатель (точный путь из SVG),
- * монохромная в цвет подписи, показывает КУДА дует (направление + 180°).
+ * Риски ВНУТРИ шкалы, буквы СНАРУЖИ (N вверху).
+ * Стрелка — сплошной навигационный указатель с разлётом хвоста 90° (выбор Виктора),
+ * остриё на расстоянии 7.5 от центра viewBox 24. Цвет = R.color.tile_content (общий с иконками).
+ * Показывает КУДА дует (dir + 180). Без центральной точки-«оси».
  */
 class CompassView @JvmOverloads constructor(
     context: Context,
@@ -25,30 +28,30 @@ class CompassView @JvmOverloads constructor(
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val needlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val needlePath: Path = PathParser.createPathFromPathData(ARROW_SOLID)
+    private val needlePath: Path = PathParser.createPathFromPathData(ARROW_90)
     private var dir = 0
-
-    private val labels = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+    private val labels = arrayOf("N ", "NE ", "E ", "SE ", "S ", "SW ", "W ", "NW ")
 
     companion object {
-        /** Закрашенный навигационный указатель (вариант 2), viewBox 24x24, остриё вверх. */
-        private const val ARROW_SOLID =
-            "M12 2c-.13 0-.26.05-.36.15-.05.05-.08.11-.11.17L3.95 21.26" +
-            "c-.07.19-.03.4.12.55.17.17.45.19.65.04L12 16.4l7.28 5.45" +
-            "c.18.14.42.14.6 0 .02-.01.04-.03.05-.04.15-.15.19-.36.12-.54" +
-            "L12.47 2.32c-.03-.06-.06-.12-.11-.17-.1-.1-.23-.15-.36-.15Z"
+        /** Сплошной указатель, хвост 90°, остриё (12, 4.5) — радиус 7.5. Симметричный. */
+        private const val ARROW_90 =
+            "M12 4.5c-.1 0-.2.04-.27.11l-.08.13L6.7 17.3" +
+            "c-.05.14-.02.3.09.41.13.13.34.14.49.03L12 14.8l4.72 2.94" +
+            "c.15.11.36.1.49-.03.11-.11.14-.27.09-.41L12.35 4.74l-.08-.13" +
+            "c-.07-.07-.17-.11-.27-.11Z"
     }
 
     init {
+        val content = ContextCompat.getColor(context, R.color.tile_content)
         tickPaint.style = Paint.Style.STROKE
         tickPaint.strokeWidth = 1.4f * d
         tickPaint.strokeCap = Paint.Cap.ROUND
-        tickPaint.color = 0xB3FFFFFF.toInt()
+        tickPaint.color = content
         labelPaint.textSize = 6f * d
         labelPaint.textAlign = Paint.Align.CENTER
-        labelPaint.color = 0xB3FFFFFF.toInt()
+        labelPaint.color = content
         needlePaint.style = Paint.Style.FILL
-        needlePaint.color = 0xB3FFFFFF.toInt()
+        needlePaint.color = content
     }
 
     fun setDirection(deg: Int) {
@@ -86,9 +89,10 @@ class CompassView @JvmOverloads constructor(
             )
         }
 
-        // Стрелка между рисками и центром, остриём КУДА дует.
-        val tip = r - 12f * d
-        val s = tip / 10f   // остриё SVG на (12,2): расстояние от центра 10
+        // Стрелка: остриё на r-16dp → зазор ~5dp до внутреннего конца рисок (r-11dp).
+        // Хвост 90° по радиусу равен острию (7.5/7.5) — тоже не достаёт до рисок.
+        val tip = r - 16f * d
+        val s = tip / 7.5f
         canvas.save()
         canvas.translate(cx, cy)
         canvas.rotate((dir + 180).toFloat())
@@ -96,6 +100,5 @@ class CompassView @JvmOverloads constructor(
         canvas.translate(-12f, -12f)
         canvas.drawPath(needlePath, needlePaint)
         canvas.restore()
-        canvas.drawCircle(cx, cy, 1.6f * d, needlePaint)
     }
 }
