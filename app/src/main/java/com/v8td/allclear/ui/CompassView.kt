@@ -11,8 +11,9 @@ import kotlin.math.sin
 
 /**
  * Указатель направления ветра (левый край плитки ветра).
- * Без внешнего круга: 8 делений + крупные подписи N/NE/E/SE/S/SW/W/NW (N вверху),
- * стрелка поворачивается по направлению ветра (откуда дует).
+ * 8 делений + подписи N/NE/E/SE/S/SW/W/NW (N вверху), всё в цвет подписи плитки.
+ * Стрелка МОНОХРОМНАЯ, вида «>--->», короткая (не перекрывает буквы),
+ * указывает КУДА дует (направление + 180°).
  */
 class CompassView @JvmOverloads constructor(
     context: Context,
@@ -20,29 +21,29 @@ class CompassView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     private val d = resources.displayMetrics.density
-    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val northPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val southPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shaftPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val needle = Path()
     private var dir = 0
 
     private val labels = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
     init {
-        tickPaint.style = Paint.Style.STROKE
-        tickPaint.strokeWidth = 1.4f * d
-        tickPaint.strokeCap = Paint.Cap.ROUND
-        tickPaint.color = 0xB3FFFFFF.toInt()
+        markPaint.style = Paint.Style.STROKE
+        markPaint.strokeWidth = 1.4f * d
+        markPaint.strokeCap = Paint.Cap.ROUND
+        markPaint.color = 0xB3FFFFFF.toInt()
         labelPaint.textSize = 6f * d
         labelPaint.textAlign = Paint.Align.CENTER
         labelPaint.color = 0xB3FFFFFF.toInt()
-        northPaint.style = Paint.Style.FILL
-        northPaint.color = 0xFFFF9800.toInt()
-        southPaint.style = Paint.Style.STROKE
-        southPaint.strokeWidth = 2f * d
-        southPaint.strokeCap = Paint.Cap.ROUND
-        southPaint.color = 0xB3FFFFFF.toInt()
+        shaftPaint.style = Paint.Style.STROKE
+        shaftPaint.strokeWidth = 2f * d
+        shaftPaint.strokeCap = Paint.Cap.ROUND
+        shaftPaint.color = 0xB3FFFFFF.toInt()
+        headPaint.style = Paint.Style.FILL
+        headPaint.color = 0xB3FFFFFF.toInt()
     }
 
     fun setDirection(deg: Int) {
@@ -66,7 +67,7 @@ class CompassView @JvmOverloads constructor(
             canvas.drawLine(
                 cx + sx * r, cy - cyr * r,
                 cx + sx * (r - 2.5f * d), cy - cyr * (r - 2.5f * d),
-                tickPaint
+                markPaint
             )
             val lr = r - 7f * d
             canvas.drawText(
@@ -76,18 +77,24 @@ class CompassView @JvmOverloads constructor(
                 labelPaint
             )
         }
+        // Короткая монохромная стрелка «>--->», указывает КУДА дует.
+        val l = r - 13f * d
         canvas.save()
-        canvas.rotate(dir.toFloat(), cx, cy)
-        // Хвост стрелки.
-        canvas.drawLine(cx, cy, cx, cy + r - 4f * d, southPaint)
-        // Остриё (оранжевое) указывает направление.
+        canvas.rotate((dir + 180).toFloat(), cx, cy)
+        canvas.drawLine(cx, cy + l, cx, cy - l + 4f * d, shaftPaint)
+        // Оперение хвоста.
+        canvas.drawLine(cx, cy + l, cx - 2.4f * d, cy + l - 4f * d, shaftPaint)
+        canvas.drawLine(cx, cy + l, cx + 2.4f * d, cy + l - 4f * d, shaftPaint)
+        canvas.drawLine(cx, cy + l - 3f * d, cx - 2f * d, cy + l - 6.5f * d, shaftPaint)
+        canvas.drawLine(cx, cy + l - 3f * d, cx + 2f * d, cy + l - 6.5f * d, shaftPaint)
+        // Остриё.
         needle.reset()
-        needle.moveTo(cx, cy - r + 3f * d)
-        needle.lineTo(cx - 3f * d, cy - 2f * d)
-        needle.lineTo(cx + 3f * d, cy - 2f * d)
+        needle.moveTo(cx, cy - l)
+        needle.lineTo(cx - 2.6f * d, cy - l + 5f * d)
+        needle.lineTo(cx + 2.6f * d, cy - l + 5f * d)
         needle.close()
-        canvas.drawPath(needle, northPaint)
+        canvas.drawPath(needle, headPaint)
         canvas.restore()
-        canvas.drawCircle(cx, cy, 2f * d, northPaint)
+        canvas.drawCircle(cx, cy, 1.6f * d, headPaint)
     }
 }
