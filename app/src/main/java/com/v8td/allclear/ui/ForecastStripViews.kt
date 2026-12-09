@@ -50,11 +50,9 @@ data class DailyColumn(
 )
 
 /**
- * База лент WM8, «воздушная», масштаб +15% (SCALE 1.15).
- * ОБЕ ленты: ровно 5 колонок на экран (colW = viewport/5).
- * МАРКЕР ВОСХОДА/ЗАКАТА: черта-горизонт + верхняя половинка солнца + лучики;
- * ниже с просветом залитый треугольник (восход вверх, закат вниз).
- * Блок данных (% зонтик / столбик мм / мм капля / м/с флюгер) — во всех колонках.
+ * База лент WM8. Масштаб 1.25 (заметно крупнее прежнего 1.1) + увеличенные
+ * базовые шрифты/иконки. ОБЕ ленты: ровно 5 колонок на экран.
+ * Маркер восхода/заката: горизонт + половинка солнца + лучики + треугольник с просветом.
  */
 open class StripView @JvmOverloads constructor(
     context: Context,
@@ -62,7 +60,7 @@ open class StripView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     companion object {
-        private const val SCALE = 1.15f
+        private const val SCALE = 1.25f
     }
 
     protected val d = resources.displayMetrics.density * SCALE
@@ -95,17 +93,17 @@ open class StripView @JvmOverloads constructor(
     private var tDownY = 0f
 
     init {
-        textSmall.textSize = 10.5f * d
+        textSmall.textSize = 12f * d
         textSmall.textAlign = Paint.Align.CENTER
         textSmall.color = 0xFF90A4AE.toInt()
-        textValue.textSize = 13f * d
+        textValue.textSize = 15f * d
         textValue.textAlign = Paint.Align.CENTER
         textValue.color = 0xFFECEFF1.toInt()
-        textTemp.textSize = 12f * d
+        textTemp.textSize = 14f * d
         textTemp.textAlign = Paint.Align.CENTER
         textTemp.color = 0xFFECEFF1.toInt()
         curvePaint.style = Paint.Style.STROKE
-        curvePaint.strokeWidth = 1.8f * d
+        curvePaint.strokeWidth = 2.2f * d
         curvePaint.strokeCap = Paint.Cap.ROUND
         curvePaint.strokeJoin = Paint.Join.ROUND
         dotPaint.style = Paint.Style.FILL
@@ -126,7 +124,7 @@ open class StripView @JvmOverloads constructor(
         markerStrokePaint.strokeJoin = Paint.Join.ROUND
         markerStrokePaint.color = 0xFFFFE082.toInt()
         glyphPaint.style = Paint.Style.STROKE
-        glyphPaint.strokeWidth = 1.4f * d
+        glyphPaint.strokeWidth = 1.6f * d
         glyphPaint.strokeCap = Paint.Cap.ROUND
         glyphPaint.strokeJoin = Paint.Join.ROUND
         barOutlinePaint.style = Paint.Style.STROKE
@@ -273,8 +271,8 @@ open class StripView @JvmOverloads constructor(
         canvas.drawPath(path, curvePaint)
         dotPaint.color = color
         for (i in ys.indices) {
-            canvas.drawCircle(cx(i), ys[i], 2.8f * d, dotPaint)
-            canvas.drawCircle(cx(i), ys[i], 1.4f * d, dotInner)
+            canvas.drawCircle(cx(i), ys[i], 3.2f * d, dotPaint)
+            canvas.drawCircle(cx(i), ys[i], 1.6f * d, dotInner)
         }
     }
 
@@ -317,17 +315,14 @@ open class StripView @JvmOverloads constructor(
     }
 }
 
-/**
- * ПОЧАСОВОЙ: РОВНО 5 колонок на экран, масштаб +15%.
- * Блок данных во всех колонках → линия (маркеры) → кривая → иконка → время → дата.
- */
+/** ПОЧАСОВОЙ: 5 колонок, крупные иконки/шрифты. Высота 232dp (×1.25). */
 class HourlyStripView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : StripView(context, attrs) {
 
     override var colW = 58f * d
-    override val stripH = 220f * d
+    override val stripH = 232f * d
     private var cols: List<HourlyColumn> = emptyList()
     private var ys = FloatArray(0)
     private var animating = false
@@ -354,45 +349,45 @@ class HourlyStripView @JvmOverloads constructor(
         for (c in list) { mn = min(mn, c.temp); mx = max(mx, c.temp) }
         if (list.isEmpty()) { mn = 0.0; mx = 1.0 }
         if (mx - mn < 1.0) { mn -= 1.0; mx += 1.0 }
-        ys = FloatArray(list.size) { i -> bandY(list[i].temp, mn, mx, 124f * d, 156f * d) }
+        ys = FloatArray(list.size) { i -> bandY(list[i].temp, mn, mx, 128f * d, 160f * d) }
         requestLayout()
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         if (cols.isEmpty()) return
-        canvas.drawLine(0f, 84f * d, width.toFloat(), 84f * d, dividerPaint)
+        canvas.drawLine(0f, 88f * d, width.toFloat(), 88f * d, dividerPaint)
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
             if (c.marker != 0) {
-                drawDash(canvas, i, 94f * d, 214f * d)
+                drawDash(canvas, i, 98f * d, 226f * d)
             } else if (i == 0) {
-                drawDash(canvas, i, 120f * d, 214f * d)
+                drawDash(canvas, i, 124f * d, 226f * d)
             }
             val probColor = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
             textSmall.color = probColor
             val probText = if (c.prob != null) "${c.prob}% " else "— "
-            canvas.drawText(probText, x - 4f * d, 16f * d, textSmall)
-            drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 2f * d, 12f * d, 3.6f * d, probColor)
-            drawAmountBar(canvas, x, 24f * d, 18f * d, 9f * d, c.mm)
+            canvas.drawText(probText, x - 4f * d, 18f * d, textSmall)
+            drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 2f * d, 14f * d, 4.2f * d, probColor)
+            drawAmountBar(canvas, x, 26f * d, 20f * d, 10f * d, c.mm)
             textSmall.color = mmColor(c.mm)
             val mmT = mmText(c.mm)
-            canvas.drawText(mmT, x - 4f * d, 54f * d, textSmall)
-            drawDrop(canvas, x + textSmall.measureText(mmT) / 2f + 2f * d, 50f * d, 3.2f * d, textSmall)
+            canvas.drawText(mmT, x - 4f * d, 58f * d, textSmall)
+            drawDrop(canvas, x + textSmall.measureText(mmT) / 2f + 2f * d, 54f * d, 3.6f * d, textSmall)
             textSmall.color = 0xFF90A4AE.toInt()
             val windT = if (c.windMs != null) "${c.windMs.roundToInt()} м/с " else "— "
-            canvas.drawText(windT, x - 4f * d, 68f * d, textSmall)
+            canvas.drawText(windT, x - 4f * d, 74f * d, textSmall)
             if (c.windMs != null) {
                 drawWindArrow(
-                    canvas, x + textSmall.measureText(windT) / 2f + 3f * d, 64f * d,
-                    c.windDir ?: 0, 4f * d, 0xFF90A4AE.toInt()
+                    canvas, x + textSmall.measureText(windT) / 2f + 3f * d, 70f * d,
+                    c.windDir ?: 0, 4.5f * d, 0xFF90A4AE.toInt()
                 )
             }
             textTemp.color = 0xFFECEFF1.toInt()
             canvas.drawText(tempLabel(c.temp), x, ys[i] - 8f * d, textTemp)
             if (c.marker != 0) {
-                drawSunMarker(canvas, i, 84f * d, rise = c.marker == 1)
+                drawSunMarker(canvas, i, 88f * d, rise = c.marker == 1)
             }
         }
         drawCurve(canvas, ys, 0xFF4FC3F7.toInt())
@@ -403,27 +398,27 @@ class HourlyStripView @JvmOverloads constructor(
             if (c.iconRes != 0) {
                 val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
                 val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
-                drawIcon(canvas, i, 172f * d, 22f * d, dx, dy)
+                drawIcon(canvas, i, 180f * d, 26f * d, dx, dy)
             }
             textValue.color = 0xFFECEFF1.toInt()
-            canvas.drawText(c.time, x, 196f * d, textValue)
+            canvas.drawText(c.time, x, 206f * d, textValue)
             if (c.date != null) {
                 textSmall.color = 0xFF78909C.toInt()
-                canvas.drawText(c.date, x, 210f * d, textSmall)
+                canvas.drawText(c.date, x, 222f * d, textSmall)
             }
         }
         if (animating) postInvalidateOnAnimation()
     }
 }
 
-/** ЕЖЕДНЕВНЫЙ: РОВНО 5 колонок на экран, масштаб +15%. */
+/** ЕЖЕДНЕВНЫЙ: 5 колонок, крупные иконки/шрифты. Высота 252dp (×1.25). */
 class DailyStripView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : StripView(context, attrs) {
 
     override var colW = 72f * d
-    override val stripH = 246f * d
+    override val stripH = 252f * d
     private var cols: List<DailyColumn> = emptyList()
     private var ysMax = FloatArray(0)
     private var ysMin = FloatArray(0)
@@ -455,8 +450,8 @@ class DailyStripView @JvmOverloads constructor(
         if (list.isEmpty()) { mnMax = 0.0; mxMax = 1.0; mnMin = 0.0; mxMin = 1.0 }
         if (mxMax - mnMax < 1.0) { mnMax -= 1.0; mxMax += 1.0 }
         if (mxMin - mnMin < 1.0) { mnMin -= 1.0; mxMin += 1.0 }
-        ysMax = FloatArray(list.size) { i -> bandY(list[i].max, mnMax, mxMax, 100f * d, 128f * d) }
-        ysMin = FloatArray(list.size) { i -> bandY(list[i].min, mnMin, mxMin, 168f * d, 196f * d) }
+        ysMax = FloatArray(list.size) { i -> bandY(list[i].max, mnMax, mxMax, 104f * d, 132f * d) }
+        ysMin = FloatArray(list.size) { i -> bandY(list[i].min, mnMin, mxMin, 172f * d, 200f * d) }
         requestLayout()
         invalidate()
     }
@@ -468,18 +463,18 @@ class DailyStripView @JvmOverloads constructor(
             val c = cols[i]
             val x = cx(i)
             textValue.color = if (i < 2) 0xFF4FC3F7.toInt() else 0xFFECEFF1.toInt()
-            canvas.drawText(c.day, x, 18f * d, textValue)
+            canvas.drawText(c.day, x, 20f * d, textValue)
             textSmall.color = 0xFF78909C.toInt()
-            canvas.drawText(c.date, x, 32f * d, textSmall)
+            canvas.drawText(c.date, x, 36f * d, textSmall)
             val dx = if (animating) sin(t * 0.8f + i * 0.7f) * 2f * d else 0f
             val dy = if (animating) sin(t * 1.3f + i * 1.1f) * 1.5f * d else 0f
-            drawIcon(canvas, i, 52f * d, 26f * d, dx, dy)
+            drawIcon(canvas, i, 56f * d, 30f * d, dx, dy)
             textSmall.color = 0xFF90A4AE.toInt()
-            canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 78f * d, textSmall)
+            canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 82f * d, textSmall)
             textTemp.color = 0xFFECEFF1.toInt()
             canvas.drawText(tempLabel(c.max), x, ysMax[i] - 6f * d, textTemp)
             textTemp.color = 0xFF90A4AE.toInt()
-            canvas.drawText(tempLabel(c.min), x, ysMin[i] + 14f * d, textTemp)
+            canvas.drawText(tempLabel(c.min), x, ysMin[i] + 16f * d, textTemp)
         }
         drawCurve(canvas, ysMax, 0xFFFF9800.toInt())
         drawCurve(canvas, ysMin, 0xFF4FC3F7.toInt())
@@ -490,10 +485,10 @@ class DailyStripView @JvmOverloads constructor(
             if (c.prob != null) {
                 val probText = "${c.prob}%"
                 val textW = textSmall.measureText(probText)
-                drawDrop(canvas, x + textW / 2f + 8f * d, 228f * d, 4.2f * d, textSmall)
-                canvas.drawText(probText, x, 232f * d, textSmall)
+                drawDrop(canvas, x + textW / 2f + 8f * d, 234f * d, 4.6f * d, textSmall)
+                canvas.drawText(probText, x, 238f * d, textSmall)
             } else {
-                canvas.drawText("—", x, 232f * d, textSmall)
+                canvas.drawText("—", x, 238f * d, textSmall)
             }
         }
         if (animating) postInvalidateOnAnimation()
