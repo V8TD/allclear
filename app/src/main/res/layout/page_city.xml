@@ -7,10 +7,10 @@
 Слой 3: sceneTouchZone — зона толчка сцены, высота = верх мини-строки.
 Мини-строка: 4 матовые скруглённые плашки; УДЕРЖАНИЕ = выбор показателя.
 УМНАЯ ШАПКА: высота растёт под фактический текст+мини-строку при любом шрифте.
-ЛЕНТЫ: наполнение почасовой как в WM8; ежедневная чистая WM8 + % капля.
-АСТРОНОМИЯ: ДВЕ ПОЛОВИНЫ — слева «Новолуние» НАД крупной луной (110dp);
-справа «Долгота дня» НАД полукругом солнца (купол, сплошной/пунктир,
-времена у ножек внутри, запас у краёв, пробег ~2 с). -->
+ЛЕНТЫ: по 5 колонок на экран, масштаб +14%.
+АСТРОНОМИЯ: слева крупная луна (130dp, сдвинута влево) с фазой НАД ней;
+справа полукруг солнца с шлейфом света и точками-ограничителями, долгота дня НАД аркой;
+надписи одним шрифтом и по одной высоте. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pageRoot"
     android:layout_width="match_parent"
@@ -271,7 +271,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="320dp" />
 
-            <!-- Карточка: почасовой прогноз (наполнение WM8). -->
+            <!-- Карточка: почасовой прогноз (5 колонок на экран). -->
             <LinearLayout
                 android:id="@+id/cardHourly"
                 android:layout_width="match_parent"
@@ -321,7 +321,7 @@
                 </HorizontalScrollView>
             </LinearLayout>
 
-            <!-- Карточка: ежедневный прогноз (чистый WM8 + % капля). -->
+            <!-- Карточка: ежедневный прогноз (5 колонок на экран). -->
             <LinearLayout
                 android:id="@+id/cardDaily"
                 android:layout_width="match_parent"
@@ -397,7 +397,7 @@
                     android:overScrollMode="never" />
             </LinearLayout>
 
-            <!-- Карточка: астрономия. Фаза НАД луной, долгота дня НАД аркой. -->
+            <!-- Карточка: астрономия. Луна слева крупнее; надписи одним шрифтом по высоте. -->
             <LinearLayout
                 android:id="@+id/cardAstronomy"
                 android:layout_width="match_parent"
@@ -419,14 +419,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:gravity="bottom"
+                    android:gravity="top"
                     android:orientation="horizontal">
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:gravity="center_horizontal"
+                        android:gravity="start"
                         android:orientation="vertical">
 
                         <TextView
@@ -434,14 +434,15 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginBottom="6dp"
-                            android:gravity="center"
+                            android:gravity="start"
                             android:textColor="@color/white"
                             android:textSize="16sp" />
 
                         <com.v8td.allclear.ui.MoonPhaseView
                             android:id="@+id/moonView"
-                            android:layout_width="110dp"
-                            android:layout_height="110dp" />
+                            android:layout_width="130dp"
+                            android:layout_height="130dp"
+                            android:layout_gravity="start" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -449,7 +450,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
-                        android:gravity="center_horizontal"
+                        android:gravity="start"
                         android:orientation="vertical">
 
                         <TextView
@@ -457,8 +458,9 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginBottom="6dp"
-                            android:gravity="center"
-                            android:textAppearance="@style/TextAppearance.AllClear.TileLabel" />
+                            android:gravity="start"
+                            android:textColor="@color/white"
+                            android:textSize="16sp" />
 
                         <com.v8td.allclear.ui.SunArcView
                             android:id="@+id/sunArcView"
