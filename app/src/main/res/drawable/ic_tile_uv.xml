@@ -2,7 +2,26 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
+    android:viewportWidth="72"<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
     android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- UV_01: залитый диск, буквы вырезаны; лучи-черточки (без изменений).
+         Буквы перерисованы геометрически ровными: высота 15.6, толщина 3.4,
+         ширина 13.2 каждая, зазор 3.6, пара по центру диска (36). -->
+    <path
+        android:pathData="M36 3.6v8.4M36 60v8.4M3.6 36h8.4M60 36h8.4M13.1 13.1l5.9 5.9M53 53l5.9 5.9M58.9 13.1L53 19M19 53l-5.9 5.9"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M36 17.8a18.2 18.2 0 1 0 0 36.4a18.2 18.2 0 1 0 0-36.4ZM21 28.8v9a6.6 6.6 0 0 0 13.2 0v-9h-3.4v9a3.2 3.2 0 0 1 -6.4 0v-9ZM37.8 28.8h3.56l3.04 9.68l3.04 -9.68h3.56l-4.9 15.6h-3.4Z"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd" />
+</vector>
     android:viewportHeight="72">
     <!-- UV_01: залитый диск, буквы вырезаны; лучи-черточки (без изменений).
          Буквы перерисованы геометрически ровными: высота 15.6, толщина 3.4,
