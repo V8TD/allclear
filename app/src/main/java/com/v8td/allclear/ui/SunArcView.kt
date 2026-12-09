@@ -61,7 +61,7 @@ class SunArcView @JvmOverloads constructor(
         arcDashPaint.strokeCap = Paint.Cap.ROUND
         arcDashPaint.pathEffect = DashPathEffect(floatArrayOf(4f * d, 4f * d), 0f)
         stopPaint.style = Paint.Style.FILL
-        stopPaint.color = 0x99FFFFFF
+        stopPaint.color = 0x99FFFFFF.toInt()
         domePaint.style = Paint.Style.FILL
         dotPaint.style = Paint.Style.FILL
         rayPaint.style = Paint.Style.STROKE
