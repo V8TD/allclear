@@ -1,8 +1,12 @@
 package com.v8td.allclear.ui
 
 import android.content.Context
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
 import androidx.recyclerview.widget.RecyclerView
@@ -14,18 +18,20 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.roundToInt
 
 /**
  * Плитки «Подробности» (сетка 2 колонки).
- * ВЕТЕР — всегда первая, на всю ширину (span 2), значение в одну строку.
- * Остальные 12 — в настраиваемом порядке; ДЛИТЕЛЬНОЕ НАЖАТИЕ = смена роли
- * (обмен местами с выбранной плиткой), порядок хранится в detail_tile_slots.
+ * ВЕТЕР — всегда первая, на всю ширину (span 2), значение в одну строку,
+ * рядом компас с 8 делениями и стрелкой направления.
+ * Остальные 12 — в настраиваемом порядке; ДЛИТЕЛЬНОЕ НАЖАТИЕ = обмен местами.
+ * Давление: число крупно + единица мелко (без многоточия).
  * Иконки в цвет подписи плитки (тинт в раскладке).
  */
 class DetailTilesAdapter(private val context: Context) :
     RecyclerView.Adapter<DetailTilesAdapter.Holder>() {
 
-    private data class Tile(val label: String, val value: String, val icon: Int)
+    private data class Tile(val label: String, val value: CharSequence, val icon: Int)
 
     private val tiles = mutableListOf<Tile>()
     private var lastData: WeatherData? = null
@@ -88,7 +94,16 @@ class DetailTilesAdapter(private val context: Context) :
         else -> R.drawable.ic_tile_wind
     }
 
-    private fun value(key: String, d: WeatherData): String = when (key) {
+    private fun pressureValue(hpa: Double): CharSequence {
+        val mm = (hpa * 0.750062).roundToInt()
+        val sb = SpannableStringBuilder("$mm")
+        val start = sb.length
+        sb.append(" мм рт. ст.")
+        sb.setSpan(RelativeSizeSpan(0.62f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return sb
+    }
+
+    private fun value(key: String, d: WeatherData): CharSequence = when (key) {
         "wind" -> WeatherFormat.windCompact(context, d.windSpeed, d.windDirection) +
             (d.windGust?.let {
                 " · " + context.getString(R.string.wind_gusts) + " " + WeatherFormat.wind(context, it)
@@ -104,7 +119,7 @@ class DetailTilesAdapter(private val context: Context) :
         "daylength" -> dayLength(d)
         "timezone" -> utcLabel(d.utcOffsetSeconds)
         "elevation" -> elevationLabel(d.elevationMeters)
-        "pressure" -> WeatherFormat.pressure(context, d.pressure)
+        "pressure" -> pressureValue(d.pressure)
         else -> dash()
     }
 
@@ -169,6 +184,12 @@ class DetailTilesAdapter(private val context: Context) :
         holder.binding.tileLabel.text = tile.label
         holder.binding.tileValue.text = tile.value
         holder.binding.tileIcon.setImageResource(tile.icon)
+        if (position == 0) {
+            holder.binding.tileCompass.visibility = View.VISIBLE
+            holder.binding.tileCompass.setDirection(lastData?.windDirection ?: 0)
+        } else {
+            holder.binding.tileCompass.visibility = View.GONE
+        }
         holder.itemView.setOnLongClickListener(null)
         if (position > 0) {
             holder.itemView.setOnLongClickListener { anchor ->
