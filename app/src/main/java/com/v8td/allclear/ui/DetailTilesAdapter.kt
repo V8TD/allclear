@@ -1,6 +1,7 @@
 package com.v8td.allclear.ui
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
@@ -9,6 +10,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.v8td.allclear.R
 import com.v8td.allclear.data.WeatherData
@@ -26,7 +29,8 @@ import kotlin.math.roundToInt
  * в середине значение в одну строку, справа иконка ветра.
  * Остальные 12 — настраиваемый порядок; ДЛИТЕЛЬНОЕ НАЖАТИЕ = обмен местами.
  * ДАВЛЕНИЕ — две строки: число крупно, единица ниже (без многоточия).
- * Иконки в цвет НАЗВАНИЯ плитки (тинт в раскладке).
+ * Тинт иконок ставится ЯВНО в коде из R.color.tile_content (общий с компасом) —
+ * это гарантирует цвет независимо от поведения XML-тинта.
  */
 class DetailTilesAdapter(private val context: Context) :
     RecyclerView.Adapter<DetailTilesAdapter.Holder>() {
@@ -41,6 +45,9 @@ class DetailTilesAdapter(private val context: Context) :
     private val tiles = mutableListOf<Tile>()
     private var lastData: WeatherData? = null
     private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
+    private val iconTint = ColorStateList.valueOf(
+        ContextCompat.getColor(context, R.color.tile_content)
+    )
 
     private val defaultSlots = listOf(
         "humidity", "precip", "uv", "visibility", "dewpoint", "feelslike",
@@ -192,6 +199,8 @@ class DetailTilesAdapter(private val context: Context) :
         holder.binding.tileValue.maxLines = if (tile.key == "pressure") 2 else 1
         holder.binding.tileValue.text = tile.value
         holder.binding.tileIcon.setImageResource(tile.icon)
+        // Явный тинт из общего ресурса — перекрывает любые сюрпризы XML.
+        ImageViewCompat.setImageTintList(holder.binding.tileIcon, iconTint)
         if (position == 0) {
             holder.binding.tileCompass.visibility = View.VISIBLE
             holder.binding.tileCompass.setDirection(lastData?.windDirection ?: 0)
