@@ -33,12 +33,10 @@ import kotlin.math.roundToInt
 
 /**
  * Страницы городов. ДВА СЛОЯ + КРЮКИ + УМНАЯ ШАПКА + настраиваемая мини-строка.
- * БЛОК C: в ленты передаются ветер/направление/мм; у колонок-маркеров
- * восхода/заката значения осадков/ветра берутся из ближайшего часа.
- * СУТКИ+: маркеры восхода/заката по всем суткам прогноза в 24-часовом окне.
- * АСТРОНОМИЯ: две половины (луна слева, полукруг солнца справа);
- * пробег солнца при возврате карточки в поле зрения и при смене города.
- * DeckScrollView в покое пропускает касания к мини-плашкам (удержание=выбор).
+ * Плитки: ветер на всю ширину (span 2), остальные 2 колонки.
+ * Маркеры восхода/заката: только БУДУЩИЕ (прошедший закат не показываем),
+ * по всем суткам прогноза в 24-часовом окне.
+ * Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
  */
 class CityPagerAdapter(
     private val context: Context
@@ -96,7 +94,11 @@ class CityPagerAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
         val binding = PageCityBinding.inflate(LayoutInflater.from(context), parent, false)
         val holder = PageHolder(binding)
-        binding.detailsGrid.layoutManager = GridLayoutManager(context, 2)
+        val lm = GridLayoutManager(context, 2)
+        lm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int = if (position == 0) 2 else 1
+        }
+        binding.detailsGrid.layoutManager = lm
         binding.detailsGrid.adapter = holder.tilesAdapter
         return holder
     }
@@ -134,18 +136,20 @@ class CityPagerAdapter(
         if (hours.isEmpty()) return emptyList()
         val start = hours.first().time
         val end = hours.last().time
+        val now = System.currentTimeMillis()
         val points = ArrayList<Triple<Long, Int, HourlyForecast?>>()
         for (h in hours) points.add(Triple(h.time, 0, h))
-        // Маркеры: сегодня (data.sunrise/sunset) + все сутки прогноза в окне.
+        // Маркеры: только БУДУЩИЕ восходы/закаты в окне (прошедшие не показываем).
         val marks = ArrayList<Pair<Long, Int>>()
-        if (data.sunrise in start..end) marks.add(data.sunrise to 1)
-        if (data.sunset in start..end && data.sunset > data.sunrise) marks.add(data.sunset to 2)
+        if (data.sunrise in start..end && data.sunrise >= now) marks.add(data.sunrise to 1)
+        if (data.sunset in start..end && data.sunset > data.sunrise && data.sunset >= now)
+            marks.add(data.sunset to 2)
         for (d in data.dailyForecast) {
-            if (d.sunrise > 0L && d.sunrise in start..end &&
+            if (d.sunrise > 0L && d.sunrise in start..end && d.sunrise >= now &&
                 marks.none { it.first == d.sunrise }
             ) marks.add(d.sunrise to 1)
             if (d.sunset > 0L && d.sunset in start..end && d.sunset > d.sunrise &&
-                marks.none { it.first == d.sunset }
+                d.sunset >= now && marks.none { it.first == d.sunset }
             ) marks.add(d.sunset to 2)
         }
         for ((t, m) in marks) points.add(Triple(t, m, null))
@@ -499,7 +503,6 @@ class CityPagerAdapter(
             }
         }
 
-        /** Пробег солнца, когда карточка «Астрономия» возвращается в поле зрения. */
         private fun checkAstronomyVisibility() {
             val card = binding.cardAstronomy
             if (card.height <= 0) return
