@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.animation.DecelerateInterpolator
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.PathParser
@@ -22,9 +23,10 @@ import kotlin.math.sin
  * Компас-указатель ветра. Риски ВНУТРИ, буквы СНАРУЖИ (N вверху).
  * 4 стиля указателя (ключ в настройках compass_pointer): nav90 / fletched / tri60 / tri45.
  * Показывает КУДА дует (dir + 180). Цвет = R.color.tile_content (общий с иконками).
- * Оборот ~0.7с запускается ТОЛЬКО когда компас реально виден на экране
- * (доскроллили до плитки / он в кадре при смене города/обновлении).
- * Направление оборота — по чёт/нечёт секунде. За экраном не крутится.
+ * Оборот ~0.7с при ПОЯВЛЕНИИ в кадре: видимость проверяется слушателем прокрутки
+ * (при скролле Android не перерисовывает виды, поэтому проверка внутри onDraw не работала).
+ * Ушёл из кадра совсем и вернулся → оборот снова. За экраном не крутится.
+ * Направление оборота — по чёт/нечёт секунде.
  */
 class CompassView @JvmOverloads constructor(
     context: Context,
@@ -47,6 +49,8 @@ class CompassView @JvmOverloads constructor(
     private var spinTo = 0f
     private var seenSpin = false
     private val visRect = Rect()
+    private val spinCheck = Runnable { maybeSpin() }
+    private val scrollListener = ViewTreeObserver.OnScrollChangedListener { maybeSpin() }
 
     companion object {
         /** Порядок стилей в меню выбора. */
@@ -117,33 +121,53 @@ class CompassView @JvmOverloads constructor(
         if (key == styleKey) return
         styleKey = key
         applyStyle()
+        seenSpin = false
         invalidate()
+        post(spinCheck)
     }
 
     fun currentStyle(): String = styleKey
 
     fun setDirection(deg: Int) {
-        if (deg != dir) {
-            dir = deg
-            seenSpin = false
-        }
+        dir = deg
+        seenSpin = false
         invalidate()
+        post(spinCheck)
     }
 
     /** Просьба прокрутить оборот при следующем появлении в кадре. */
     fun spinOnce() {
         seenSpin = false
-        invalidate()
+        post(spinCheck)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         seenSpin = false
+        viewTreeObserver.addOnScrollChangedListener(scrollListener)
+        post(spinCheck)
     }
 
     override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnScrollChangedListener(scrollListener)
         spinStart = -1L
         super.onDetachedFromWindow()
+    }
+
+    /**
+     * Видимость вне onDraw: слушатель прокрутки + post после смены данных/стиля.
+     * В кадре ≥60% и ещё не крутился → оборот. Совсем ушёл (<20%) → взводим снова.
+     */
+    private fun maybeSpin() {
+        val ok = getGlobalVisibleRect(visRect)
+        val h = if (ok) visRect.height() else 0
+        if (h < height * 0.6f) {
+            if (h < height * 0.2f) seenSpin = false
+            return
+        }
+        if (seenSpin || spinStart >= 0L) return
+        seenSpin = true
+        startSpin()
     }
 
     /** Один оборот: чётная секунда — по часовой, нечётная — против. */
@@ -162,14 +186,6 @@ class CompassView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        // Оборот стартует только когда компас реально в кадре (виден хотя бы наполовину).
-        if (!seenSpin && spinStart < 0L &&
-            getGlobalVisibleRect(visRect) && visRect.height() >= height * 0.6f
-        ) {
-            seenSpin = true
-            startSpin()
-        }
-
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy) - 1f * d
