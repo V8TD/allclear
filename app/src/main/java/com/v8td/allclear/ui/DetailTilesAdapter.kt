@@ -379,11 +379,11 @@ private class DirectionBadgeSpan(
         ensureSize(paint)
         val fm = textPaint.fontMetrics
         val w = boxWidth()
-        val textW = textPaint.measureText(text)
+        val textW = textPaint.measureText(this.text)
         canvas.drawRoundRect(
             x, y + fm.ascent - padV, x + w, y + fm.descent + padV,
             radius, radius, bgPaint
         )
-        canvas.drawText(text, x + (w - textW) / 2f, y.toFloat(), textPaint)
+        canvas.drawText(this.text, x + (w - textW) / 2f, y.toFloat(), textPaint)
     }
 }
