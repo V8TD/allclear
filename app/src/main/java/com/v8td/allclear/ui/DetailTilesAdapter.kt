@@ -29,16 +29,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
  * Плитки «Подробности» (сетка 2 колонки).
  * ВЕТЕР — первая, на всю ширину: компас слева, значение в одну строку, иконка справа.
  * Подпись «Ветер» — по центру свободной середины (без растягивания).
- * Направление ветра — светлый скруглённый квадрат с «прорезанными» буквами (крупный, под 2 буквы).
- * ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню указателей (иконки, НЕПРОЗРАЧНЫЙ фон).
+ * Направление ветра — КРУПНЫЙ светлый квадрат с «прорезанными» буквами (под 1–2 буквы).
+ * ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню указателей (иконки, непрозрачный фон).
  * ДЛИТЕЛЬНОЕ НАЖАТИЕ на остальные = обмен местами.
- * Оборот компаса запускается явно при каждой выдаче данных (submit).
+ * Оборот компаса — когда он виден в кадре (логика в CompassView).
  */
 class DetailTilesAdapter(private val context: Context) :
     RecyclerView.Adapter<DetailTilesAdapter.Holder>() {
@@ -52,7 +53,6 @@ class DetailTilesAdapter(private val context: Context) :
 
     private val tiles = mutableListOf<Tile>()
     private var lastData: WeatherData? = null
-    private var spinNext = false
     private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
     private val iconTint = ColorStateList.valueOf(
         ContextCompat.getColor(context, R.color.tile_content)
@@ -129,7 +129,7 @@ class DetailTilesAdapter(private val context: Context) :
         return sb
     }
 
-    /** Ветер: направление в светлом квадрате с прорезанными буквами + скорость + порывы. */
+    /** Ветер: направление в крупном светлом квадрате + скорость + порывы. */
     private fun windValue(d: WeatherData): CharSequence {
         val compact = WeatherFormat.windCompact(context, d.windSpeed, d.windDirection)
         val gust = d.windGust?.let {
@@ -173,7 +173,6 @@ class DetailTilesAdapter(private val context: Context) :
             tiles.add(Tile("wind", label("wind"), value("wind", data), icon("wind")))
             for (k in slots()) tiles.add(Tile(k, label(k), value(k, data), icon(k)))
         }
-        spinNext = data != null
         notifyDataSetChanged()
     }
 
@@ -282,10 +281,6 @@ class DetailTilesAdapter(private val context: Context) :
         if (position == 0) {
             holder.binding.tileCompass.visibility = View.VISIBLE
             holder.binding.tileCompass.setDirection(lastData?.windDirection ?: 0)
-            if (spinNext) {
-                spinNext = false
-                holder.binding.tileCompass.spinOnce()
-            }
         } else {
             holder.binding.tileCompass.visibility = View.GONE
         }
@@ -327,7 +322,7 @@ class DetailTilesAdapter(private val context: Context) :
         RecyclerView.ViewHolder(binding.root)
 }
 
-/** Светлый скруглённый квадрат с буквами цвета фона карточки. Крупный, под две буквы. */
+/** Крупный светлый КВАДРАТ с буквами цвета фона карточки («прорезанные» буквы). */
 private class DirectionBadgeSpan(
     private val text: String,
     bg: Int,
@@ -350,10 +345,16 @@ private class DirectionBadgeSpan(
     private fun ensureSize(source: Paint) {
         if (sized) return
         sized = true
-        textPaint.textSize = source.textSize * 0.9f
-        padH = textPaint.textSize * 0.45f
-        padV = textPaint.textSize * 0.22f
-        radius = textPaint.textSize * 0.3f
+        textPaint.textSize = source.textSize
+        padH = textPaint.textSize * 0.5f
+        padV = textPaint.textSize * 0.4f
+        radius = textPaint.textSize * 0.32f
+    }
+
+    private fun boxWidth(): Float {
+        val fm = textPaint.fontMetrics
+        val h = (fm.descent - fm.ascent) + padV * 2f
+        return max(textPaint.measureText(text) + padH * 2f, h)
     }
 
     override fun getSize(
@@ -368,7 +369,7 @@ private class DirectionBadgeSpan(
             fm.top = fm.ascent
             fm.bottom = fm.descent
         }
-        return (textPaint.measureText(this.text) + padH * 2f).toInt()
+        return boxWidth().toInt()
     }
 
     override fun draw(
@@ -377,11 +378,12 @@ private class DirectionBadgeSpan(
     ) {
         ensureSize(paint)
         val fm = textPaint.fontMetrics
-        val w = textPaint.measureText(this.text) + padH * 2f
+        val w = boxWidth()
+        val textW = textPaint.measureText(text)
         canvas.drawRoundRect(
             x, y + fm.ascent - padV, x + w, y + fm.descent + padV,
             radius, radius, bgPaint
         )
-        canvas.drawText(this.text, x + padH, y.toFloat(), textPaint)
+        canvas.drawText(text, x + (w - textW) / 2f, y.toFloat(), textPaint)
     }
 }
