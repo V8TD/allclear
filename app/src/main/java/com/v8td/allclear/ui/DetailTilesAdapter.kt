@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
@@ -34,11 +35,10 @@ import kotlin.math.roundToInt
  * Плитки «Подробности» (сетка 2 колонки).
  * ВЕТЕР — первая, на всю ширину: компас слева, значение в одну строку, иконка справа.
  * Подпись «Ветер» — по центру свободной середины (без растягивания).
- * Буквенное направление ветра — светлый скруглённый квадрат с «прорезанными» буквами
- * (цвет фона карточки), чтобы «З» не читалась как «3».
- * ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню выбора указателя компаса (иконками).
+ * Направление ветра — светлый скруглённый квадрат с «прорезанными» буквами (крупный, под 2 буквы).
+ * ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню указателей (иконки, НЕПРОЗРАЧНЫЙ фон).
  * ДЛИТЕЛЬНОЕ НАЖАТИЕ на остальные = обмен местами.
- * Тинт иконок — явно из R.color.tile_content (общий с компасом).
+ * Оборот компаса запускается явно при каждой выдаче данных (submit).
  */
 class DetailTilesAdapter(private val context: Context) :
     RecyclerView.Adapter<DetailTilesAdapter.Holder>() {
@@ -52,6 +52,7 @@ class DetailTilesAdapter(private val context: Context) :
 
     private val tiles = mutableListOf<Tile>()
     private var lastData: WeatherData? = null
+    private var spinNext = false
     private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
     private val iconTint = ColorStateList.valueOf(
         ContextCompat.getColor(context, R.color.tile_content)
@@ -172,6 +173,7 @@ class DetailTilesAdapter(private val context: Context) :
             tiles.add(Tile("wind", label("wind"), value("wind", data), icon("wind")))
             for (k in slots()) tiles.add(Tile(k, label(k), value(k, data), icon(k)))
         }
+        spinNext = data != null
         notifyDataSetChanged()
     }
 
@@ -213,13 +215,19 @@ class DetailTilesAdapter(private val context: Context) :
         return "${Math.round(meters)} " + context.getString(R.string.unit_m)
     }
 
-    /** Меню выбора указателя: иконки (PopupMenu иконки прячет, поэтому своё окно). */
+    /** Меню указателей: иконки на НЕПРОЗРАЧНОМ фоне (bg_tile полупрозрачный, не годится). */
     private fun showPointerMenu(anchor: View, compass: CompassView) {
+        val menuBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 12f * d
+            setColor(ContextCompat.getColor(context, R.color.card_background))
+            setStroke((1f * d).toInt(), ContextCompat.getColor(context, R.color.card_divider))
+        }
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
-            background = ContextCompat.getDrawable(context, R.drawable.bg_tile)
+            background = menuBg
         }
         val popup = PopupWindow(
             row,
@@ -274,6 +282,10 @@ class DetailTilesAdapter(private val context: Context) :
         if (position == 0) {
             holder.binding.tileCompass.visibility = View.VISIBLE
             holder.binding.tileCompass.setDirection(lastData?.windDirection ?: 0)
+            if (spinNext) {
+                spinNext = false
+                holder.binding.tileCompass.spinOnce()
+            }
         } else {
             holder.binding.tileCompass.visibility = View.GONE
         }
@@ -315,7 +327,7 @@ class DetailTilesAdapter(private val context: Context) :
         RecyclerView.ViewHolder(binding.root)
 }
 
-/** Светлый скруглённый квадрат с буквами цвета фона карточки («прорезанные» буквы). */
+/** Светлый скруглённый квадрат с буквами цвета фона карточки. Крупный, под две буквы. */
 private class DirectionBadgeSpan(
     private val text: String,
     bg: Int,
@@ -338,10 +350,10 @@ private class DirectionBadgeSpan(
     private fun ensureSize(source: Paint) {
         if (sized) return
         sized = true
-        textPaint.textSize = source.textSize * 0.8f
-        padH = textPaint.textSize * 0.35f
-        padV = textPaint.textSize * 0.18f
-        radius = textPaint.textSize * 0.28f
+        textPaint.textSize = source.textSize * 0.9f
+        padH = textPaint.textSize * 0.45f
+        padV = textPaint.textSize * 0.22f
+        radius = textPaint.textSize * 0.3f
     }
 
     override fun getSize(
@@ -349,6 +361,13 @@ private class DirectionBadgeSpan(
         fm: Paint.FontMetricsInt?
     ): Int {
         ensureSize(paint)
+        if (fm != null) {
+            val bfm = textPaint.fontMetricsInt
+            fm.ascent = (bfm.ascent - padV).toInt()
+            fm.descent = (bfm.descent + padV).toInt()
+            fm.top = fm.ascent
+            fm.bottom = fm.descent
+        }
         return (textPaint.measureText(this.text) + padH * 2f).toInt()
     }
 
