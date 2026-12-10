@@ -6,6 +6,7 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.util.AttributeSet
@@ -21,8 +22,9 @@ import kotlin.math.sin
  * Компас-указатель ветра. Риски ВНУТРИ, буквы СНАРУЖИ (N вверху).
  * 4 стиля указателя (ключ в настройках compass_pointer): nav90 / fletched / tri60 / tri45.
  * Показывает КУДА дует (dir + 180). Цвет = R.color.tile_content (общий с иконками).
- * Оборот ~0.7с: spinOnce() вызывается адаптером при выдаче данных (открытие/смена/обновление)
- * и при прикреплении вида. Направление оборота — по чёт/нечёт секунде.
+ * Оборот ~0.7с запускается ТОЛЬКО когда компас реально виден на экране
+ * (доскроллили до плитки / он в кадре при смене города/обновлении).
+ * Направление оборота — по чёт/нечёт секунде. За экраном не крутится.
  */
 class CompassView @JvmOverloads constructor(
     context: Context,
@@ -43,7 +45,8 @@ class CompassView @JvmOverloads constructor(
     private var spinStart = -1L
     private var spinFrom = 0f
     private var spinTo = 0f
-    private var pendingSpin = false
+    private var seenSpin = false
+    private val visRect = Rect()
 
     companion object {
         /** Порядок стилей в меню выбора. */
@@ -120,21 +123,22 @@ class CompassView @JvmOverloads constructor(
     fun currentStyle(): String = styleKey
 
     fun setDirection(deg: Int) {
-        dir = deg
+        if (deg != dir) {
+            dir = deg
+            seenSpin = false
+        }
         invalidate()
     }
 
-    /** Явный запуск оборота (адаптер зовёт при выдаче данных). */
+    /** Просьба прокрутить оборот при следующем появлении в кадре. */
     fun spinOnce() {
-        if (isAttachedToWindow) startSpin() else pendingSpin = true
+        seenSpin = false
+        invalidate()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (pendingSpin) {
-            pendingSpin = false
-            startSpin()
-        }
+        seenSpin = false
     }
 
     override fun onDetachedFromWindow() {
@@ -158,6 +162,14 @@ class CompassView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        // Оборот стартует только когда компас реально в кадре (виден хотя бы наполовину).
+        if (!seenSpin && spinStart < 0L &&
+            getGlobalVisibleRect(visRect) && visRect.height() >= height * 0.6f
+        ) {
+            seenSpin = true
+            startSpin()
+        }
+
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy) - 1f * d
