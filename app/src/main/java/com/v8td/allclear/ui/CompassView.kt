@@ -21,8 +21,8 @@ import kotlin.math.sin
  * Компас-указатель ветра. Риски ВНУТРИ, буквы СНАРУЖИ (N вверху).
  * 4 стиля указателя (ключ в настройках compass_pointer): nav90 / fletched / tri60 / tri45.
  * Показывает КУДА дует (dir + 180). Цвет = R.color.tile_content (общий с иконками).
- * Анимация: один полный оборот ~0.7с при появлении на экране и при смене направления;
- * направление оборота — по чёт/нечёт секунде. При скролле списка НЕ крутится.
+ * Оборот ~0.7с: spinOnce() вызывается адаптером при выдаче данных (открытие/смена/обновление)
+ * и при прикреплении вида. Направление оборота — по чёт/нечёт секунде.
  */
 class CompassView @JvmOverloads constructor(
     context: Context,
@@ -43,6 +43,7 @@ class CompassView @JvmOverloads constructor(
     private var spinStart = -1L
     private var spinFrom = 0f
     private var spinTo = 0f
+    private var pendingSpin = false
 
     companion object {
         /** Порядок стилей в меню выбора. */
@@ -119,14 +120,21 @@ class CompassView @JvmOverloads constructor(
     fun currentStyle(): String = styleKey
 
     fun setDirection(deg: Int) {
-        val changed = deg != dir
         dir = deg
-        if (changed && isAttachedToWindow) startSpin() else invalidate()
+        invalidate()
+    }
+
+    /** Явный запуск оборота (адаптер зовёт при выдаче данных). */
+    fun spinOnce() {
+        if (isAttachedToWindow) startSpin() else pendingSpin = true
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        startSpin()
+        if (pendingSpin) {
+            pendingSpin = false
+            startSpin()
+        }
     }
 
     override fun onDetachedFromWindow() {
