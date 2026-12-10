@@ -2,14 +2,21 @@ package com.v8td.allclear.ui
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
+import android.text.style.ReplacementSpan
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.PopupWindow
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.RecyclerView
@@ -25,12 +32,13 @@ import kotlin.math.roundToInt
 
 /**
  * Плитки «Подробности» (сетка 2 колонки).
- * ВЕТЕР — первая, на всю ширину: слева монохромный компас-указатель (куда дует),
- * в середине значение в одну строку, справа иконка ветра.
- * Остальные 12 — настраиваемый порядок; ДЛИТЕЛЬНОЕ НАЖАТИЕ = обмен местами.
- * ДАВЛЕНИЕ — две строки: число крупно, единица ниже (без многоточия).
- * Тинт иконок ставится ЯВНО в коде из R.color.tile_content (общий с компасом) —
- * это гарантирует цвет независимо от поведения XML-тинта.
+ * ВЕТЕР — первая, на всю ширину: компас слева, значение в одну строку, иконка справа.
+ * Подпись «Ветер» — по центру свободной середины (без растягивания).
+ * Буквенное направление ветра — светлый скруглённый квадрат с «прорезанными» буквами
+ * (цвет фона карточки), чтобы «З» не читалась как «3».
+ * ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню выбора указателя компаса (иконками).
+ * ДЛИТЕЛЬНОЕ НАЖАТИЕ на остальные = обмен местами.
+ * Тинт иконок — явно из R.color.tile_content (общий с компасом).
  */
 class DetailTilesAdapter(private val context: Context) :
     RecyclerView.Adapter<DetailTilesAdapter.Holder>() {
@@ -48,6 +56,9 @@ class DetailTilesAdapter(private val context: Context) :
     private val iconTint = ColorStateList.valueOf(
         ContextCompat.getColor(context, R.color.tile_content)
     )
+    private val badgeBg = ContextCompat.getColor(context, R.color.tile_content)
+    private val badgeText = ContextCompat.getColor(context, R.color.card_background)
+    private val d = context.resources.displayMetrics.density
 
     private val defaultSlots = listOf(
         "humidity", "precip", "uv", "visibility", "dewpoint", "feelslike",
@@ -117,11 +128,28 @@ class DetailTilesAdapter(private val context: Context) :
         return sb
     }
 
+    /** Ветер: направление в светлом квадрате с прорезанными буквами + скорость + порывы. */
+    private fun windValue(d: WeatherData): CharSequence {
+        val compact = WeatherFormat.windCompact(context, d.windSpeed, d.windDirection)
+        val gust = d.windGust?.let {
+            " · " + context.getString(R.string.wind_gusts) + " " + WeatherFormat.wind(context, it)
+        } ?: ""
+        val sp = compact.indexOf(' ')
+        if (sp <= 0) return compact + gust
+        val dirText = compact.substring(0, sp)
+        val rest = compact.substring(sp)
+        val sb = SpannableStringBuilder(dirText)
+        sb.setSpan(
+            DirectionBadgeSpan(dirText, badgeBg, badgeText),
+            0, dirText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        sb.append(rest)
+        sb.append(gust)
+        return sb
+    }
+
     private fun value(key: String, d: WeatherData): CharSequence = when (key) {
-        "wind" -> WeatherFormat.windCompact(context, d.windSpeed, d.windDirection) +
-            (d.windGust?.let {
-                " · " + context.getString(R.string.wind_gusts) + " " + WeatherFormat.wind(context, it)
-            } ?: "")
+        "wind" -> windValue(d)
         "humidity" -> WeatherFormat.percent(d.humidity)
         "precip" -> WeatherFormat.percent(d.precipitationProb)
         "uv" -> WeatherFormat.uv(context, d.uvIndex)
@@ -185,6 +213,46 @@ class DetailTilesAdapter(private val context: Context) :
         return "${Math.round(meters)} " + context.getString(R.string.unit_m)
     }
 
+    /** Меню выбора указателя: иконки (PopupMenu иконки прячет, поэтому своё окно). */
+    private fun showPointerMenu(anchor: View, compass: CompassView) {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
+            background = ContextCompat.getDrawable(context, R.drawable.bg_tile)
+        }
+        val popup = PopupWindow(
+            row,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        )
+        popup.elevation = 8f * d
+        val current = compass.currentStyle()
+        for (key in CompassView.STYLES) {
+            val iv = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams((44 * d).toInt(), (44 * d).toInt())
+                setPadding((7 * d).toInt(), (7 * d).toInt(), (7 * d).toInt(), (7 * d).toInt())
+                setImageDrawable(CompassView.createPointerDrawable(key, badgeBg))
+                alpha = if (key == current) 1f else 0.45f
+                contentDescription = key
+                setOnClickListener {
+                    prefs.edit().putString("compass_pointer", key).apply()
+                    compass.setStyle(key)
+                    anchor.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    popup.dismiss()
+                }
+            }
+            row.addView(iv)
+        }
+        row.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val dx = (anchor.width - row.measuredWidth) / 2
+        popup.showAsDropDown(anchor, dx, (4 * d).toInt())
+    }
+
     override fun getItemCount(): Int = tiles.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -195,11 +263,13 @@ class DetailTilesAdapter(private val context: Context) :
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val tile = tiles[position]
+        val labelLp = holder.binding.tileLabel.layoutParams as LinearLayout.LayoutParams
+        labelLp.gravity = if (position == 0) Gravity.CENTER_HORIZONTAL else Gravity.START
+        holder.binding.tileLabel.layoutParams = labelLp
         holder.binding.tileLabel.text = tile.label
         holder.binding.tileValue.maxLines = if (tile.key == "pressure") 2 else 1
         holder.binding.tileValue.text = tile.value
         holder.binding.tileIcon.setImageResource(tile.icon)
-        // Явный тинт из общего ресурса — перекрывает любые сюрпризы XML.
         ImageViewCompat.setImageTintList(holder.binding.tileIcon, iconTint)
         if (position == 0) {
             holder.binding.tileCompass.visibility = View.VISIBLE
@@ -208,7 +278,13 @@ class DetailTilesAdapter(private val context: Context) :
             holder.binding.tileCompass.visibility = View.GONE
         }
         holder.itemView.setOnLongClickListener(null)
-        if (position > 0) {
+        if (position == 0) {
+            holder.itemView.setOnLongClickListener { anchor ->
+                anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                showPointerMenu(anchor, holder.binding.tileCompass)
+                true
+            }
+        } else {
             holder.itemView.setOnLongClickListener { anchor ->
                 anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 val current = slots()
@@ -237,4 +313,56 @@ class DetailTilesAdapter(private val context: Context) :
 
     class Holder(val binding: ItemDetailTileBinding) :
         RecyclerView.ViewHolder(binding.root)
+}
+
+/** Светлый скруглённый квадрат с буквами цвета фона карточки («прорезанные» буквы). */
+private class DirectionBadgeSpan(
+    private val text: String,
+    bg: Int,
+    textColor: Int
+) : ReplacementSpan() {
+
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = bg
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = textColor
+        textAlign = Paint.Align.LEFT
+    }
+    private var padH = 0f
+    private var padV = 0f
+    private var radius = 0f
+    private var sized = false
+
+    private fun ensureSize(source: Paint) {
+        if (sized) return
+        sized = true
+        textPaint.textSize = source.textSize * 0.8f
+        padH = textPaint.textSize * 0.35f
+        padV = textPaint.textSize * 0.18f
+        radius = textPaint.textSize * 0.28f
+    }
+
+    override fun getSize(
+        paint: Paint, text: CharSequence?, start: Int, end: Int,
+        fm: Paint.FontMetricsInt?
+    ): Int {
+        ensureSize(paint)
+        return (textPaint.measureText(this.text) + padH * 2f).toInt()
+    }
+
+    override fun draw(
+        canvas: Canvas, text: CharSequence?, start: Int, end: Int,
+        x: Float, top: Int, y: Int, bottom: Int, paint: Paint
+    ) {
+        ensureSize(paint)
+        val fm = textPaint.fontMetrics
+        val w = textPaint.measureText(this.text) + padH * 2f
+        canvas.drawRoundRect(
+            x, y + fm.ascent - padV, x + w, y + fm.descent + padV,
+            radius, radius, bgPaint
+        )
+        canvas.drawText(this.text, x + padH, y.toFloat(), textPaint)
+    }
 }
