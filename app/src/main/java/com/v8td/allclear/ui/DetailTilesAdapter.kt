@@ -2,13 +2,10 @@ package com.v8td.allclear.ui
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
-import android.text.style.ReplacementSpan
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
@@ -29,17 +26,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
  * Плитки «Подробности» (сетка 2 колонки).
- * ВЕТЕР — первая, на всю ширину: компас слева, значение в одну строку, иконка справа.
+ * ВЕТЕР — первая, на всю ширину: компас слева, квадрат направления по центру двух строк,
+ * значение в ДВЕ строки одинаковым шрифтом: «Скорость xx м/с» / «Порывы yy м/с».
  * Подпись «Ветер» — по центру свободной середины (без растягивания).
- * Направление ветра — КРУПНЫЙ светлый квадрат с «прорезанными» буквами (под 1–2 буквы).
  * ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню указателей (иконки, непрозрачный фон).
  * ДЛИТЕЛЬНОЕ НАЖАТИЕ на остальные = обмен местами.
- * Оборот компаса — когда он виден в кадре (логика в CompassView).
+ * Тинт иконок — явно из R.color.tile_content (общий с компасом).
  */
 class DetailTilesAdapter(private val context: Context) :
     RecyclerView.Adapter<DetailTilesAdapter.Holder>() {
@@ -58,7 +54,6 @@ class DetailTilesAdapter(private val context: Context) :
         ContextCompat.getColor(context, R.color.tile_content)
     )
     private val badgeBg = ContextCompat.getColor(context, R.color.tile_content)
-    private val badgeText = ContextCompat.getColor(context, R.color.card_background)
     private val d = context.resources.displayMetrics.density
 
     private val defaultSlots = listOf(
@@ -129,24 +124,27 @@ class DetailTilesAdapter(private val context: Context) :
         return sb
     }
 
-    /** Ветер: направление в крупном светлом квадрате + скорость + порывы. */
+    /** Буквы направления для квадрата («СВ», «З»…). */
+    private fun dirToken(d: WeatherData): String {
+        val compact = WeatherFormat.windCompact(context, d.windSpeed, d.windDirection)
+        val sp = compact.indexOf(' ')
+        return if (sp > 0) compact.substring(0, sp) else compact
+    }
+
+    /** Ветер: две строки одинаковым шрифтом — скорость и порывы. */
     private fun windValue(d: WeatherData): CharSequence {
         val compact = WeatherFormat.windCompact(context, d.windSpeed, d.windDirection)
-        val gust = d.windGust?.let {
-            " · " + context.getString(R.string.wind_gusts) + " " + WeatherFormat.wind(context, it)
-        } ?: ""
         val sp = compact.indexOf(' ')
-        if (sp <= 0) return compact + gust
-        val dirText = compact.substring(0, sp)
-        val rest = compact.substring(sp)
-        val sb = SpannableStringBuilder(dirText)
-        sb.setSpan(
-            DirectionBadgeSpan(dirText, badgeBg, badgeText),
-            0, dirText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
-        sb.append(rest)
-        sb.append(gust)
-        return sb
+        val speed = if (sp > 0) compact.substring(sp + 1) else compact
+        val sb = StringBuilder(context.getString(R.string.wind_speed_label))
+            .append(' ').append(speed)
+        d.windGust?.let {
+            sb.append('\n')
+                .append(context.getString(R.string.wind_gusts))
+                .append(' ')
+                .append(WeatherFormat.wind(context, it))
+        }
+        return sb.toString()
     }
 
     private fun value(key: String, d: WeatherData): CharSequence = when (key) {
@@ -274,8 +272,15 @@ class DetailTilesAdapter(private val context: Context) :
         labelLp.gravity = if (position == 0) Gravity.CENTER_HORIZONTAL else Gravity.START
         holder.binding.tileLabel.layoutParams = labelLp
         holder.binding.tileLabel.text = tile.label
-        holder.binding.tileValue.maxLines = if (tile.key == "pressure") 2 else 1
+        holder.binding.tileValue.maxLines =
+            if (tile.key == "pressure" || tile.key == "wind") 2 else 1
         holder.binding.tileValue.text = tile.value
+        if (position == 0 && lastData != null) {
+            holder.binding.tileBadge.visibility = View.VISIBLE
+            holder.binding.tileBadge.text = dirToken(lastData!!)
+        } else {
+            holder.binding.tileBadge.visibility = View.GONE
+        }
         holder.binding.tileIcon.setImageResource(tile.icon)
         ImageViewCompat.setImageTintList(holder.binding.tileIcon, iconTint)
         if (position == 0) {
@@ -320,70 +325,4 @@ class DetailTilesAdapter(private val context: Context) :
 
     class Holder(val binding: ItemDetailTileBinding) :
         RecyclerView.ViewHolder(binding.root)
-}
-
-/** Крупный светлый КВАДРАТ с буквами цвета фона карточки («прорезанные» буквы). */
-private class DirectionBadgeSpan(
-    private val text: String,
-    bg: Int,
-    textColor: Int
-) : ReplacementSpan() {
-
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = bg
-    }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = textColor
-        textAlign = Paint.Align.LEFT
-    }
-    private var padH = 0f
-    private var padV = 0f
-    private var radius = 0f
-    private var sized = false
-
-    private fun ensureSize(source: Paint) {
-        if (sized) return
-        sized = true
-        textPaint.textSize = source.textSize
-        padH = textPaint.textSize * 0.5f
-        padV = textPaint.textSize * 0.4f
-        radius = textPaint.textSize * 0.32f
-    }
-
-    private fun boxWidth(): Float {
-        val fm = textPaint.fontMetrics
-        val h = (fm.descent - fm.ascent) + padV * 2f
-        return max(textPaint.measureText(text) + padH * 2f, h)
-    }
-
-    override fun getSize(
-        paint: Paint, text: CharSequence?, start: Int, end: Int,
-        fm: Paint.FontMetricsInt?
-    ): Int {
-        ensureSize(paint)
-        if (fm != null) {
-            val bfm = textPaint.fontMetricsInt
-            fm.ascent = (bfm.ascent - padV).toInt()
-            fm.descent = (bfm.descent + padV).toInt()
-            fm.top = fm.ascent
-            fm.bottom = fm.descent
-        }
-        return boxWidth().toInt()
-    }
-
-    override fun draw(
-        canvas: Canvas, text: CharSequence?, start: Int, end: Int,
-        x: Float, top: Int, y: Int, bottom: Int, paint: Paint
-    ) {
-        ensureSize(paint)
-        val fm = textPaint.fontMetrics
-        val w = boxWidth()
-        val textW = textPaint.measureText(this.text)
-        canvas.drawRoundRect(
-            x, y + fm.ascent - padV, x + w, y + fm.descent + padV,
-            radius, radius, bgPaint
-        )
-        canvas.drawText(this.text, x + (w - textW) / 2f, y.toFloat(), textPaint)
-    }
 }
