@@ -3,11 +3,17 @@ package com.v8td.allclear.ui
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.RoundRectShape
 import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.text.style.ImageSpan
 import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -16,6 +22,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
@@ -42,8 +49,8 @@ import kotlin.math.roundToInt
  * Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
  * РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
  * порядок в card_slots; textAsOf всегда последний.
- * AQI: карточка ВСЕГДА видна (без данных = «Нет данных» + прочерки);
- * тап по кольцу/категории/подписи = шкала US AQI с пояснениями.
+ * AQI: карточка ВСЕГДА видна; верх кольца выравнивается по верху строчных букв категории;
+ * тап по кольцу/категории = легенда шкалы (цветные квадратики + белый текст).
  */
 class CityPagerAdapter(
     private val context: Context
@@ -241,6 +248,7 @@ class CityPagerAdapter(
         private var statusInset = 0
         private var astronomyWasVisible = false
         private val visibleRect = Rect()
+        private val textBounds = Rect()
         private val miniTiles = arrayOf(
             binding.miniTile0, binding.miniTile1, binding.miniTile2, binding.miniTile3
         )
@@ -269,6 +277,9 @@ class CityPagerAdapter(
             binding.miniRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 syncHeaderHeight()
                 syncPushZone()
+            }
+            binding.aqiCategory.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                alignRingToCategory()
             }
         }
 
@@ -369,39 +380,96 @@ class CityPagerAdapter(
             }
         }
 
-        /** Тап по кольцу/категории/подписи = шкала US AQI с пояснениями. */
+        /** Тап по кольцу или слову категории = легенда шкалы US AQI. */
         private fun setupAqiInfo() {
             val click = View.OnClickListener { showAqiScale() }
             binding.aqiRing.setOnClickListener(click)
             binding.aqiCategory.setOnClickListener(click)
-            binding.aqiRingCaption.setOnClickListener(click)
             binding.aqiRing.contentDescription = context.getString(R.string.aqi_scale_title)
         }
 
+        /**
+         * Верх кольца = верх строчных букв слова категории.
+         * Считается по реальному шрифту (высота строчной «о» и базовая линия),
+         * поэтому работает при любом системном шрифте и размере.
+         */
+        private fun alignRingToCategory() {
+            val tv = binding.aqiCategory
+            if (tv.height == 0 || tv.text.isNullOrEmpty()) return
+            tv.paint.getTextBounds("о", 0, 1, textBounds)
+            val xHeight = -textBounds.top
+            val target = (tv.baseline - xHeight).coerceAtLeast(0)
+            val lp = binding.aqiRing.layoutParams as? LinearLayout.LayoutParams ?: return
+            if (lp.topMargin != target) {
+                lp.topMargin = target
+                binding.aqiRing.layoutParams = lp
+            }
+        }
+
+        /** Цветной квадратик для легенды (скруглённый, размер в px). */
+        private fun colorSquare(size: Int, color: Int): ShapeDrawable {
+            val radii = FloatArray(8) { 3f * context.resources.displayMetrics.density }
+            return ShapeDrawable(RoundRectShape(radii, null, null)).apply {
+                paint.color = color
+                intrinsicWidth = size
+                intrinsicHeight = size
+                setBounds(0, 0, size, size)
+            }
+        }
+
+        /** Легенда: цветные квадратики + белый текст на тёмном фоне. */
         private fun showAqiScale() {
+            val dens = context.resources.displayMetrics.density
+            val sq = (12f * dens).toInt()
             val sb = SpannableStringBuilder()
-            fun line(range: String, nameRes: Int, meanRes: Int, color: Int) {
-                val start = sb.length
-                sb.append(range).append(" · ")
-                    .append(context.getString(nameRes)).append(" — ")
-                    .append(context.getString(meanRes)).append('\n')
+            val title = context.getString(R.string.aqi_scale_title)
+            sb.append(title).append("\n\n")
+            sb.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(RelativeSizeSpan(1.15f), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+            fun row(range: String, nameRes: Int, meanRes: Int, color: Int) {
+                val sqStart = sb.length
+                sb.append(' ')
                 sb.setSpan(
-                    ForegroundColorSpan(color), start, sb.length - 1,
+                    ImageSpan(colorSquare(sq, color), ImageSpan.ALIGN_CENTER),
+                    sqStart, sqStart + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                sb.append(' ')
+                val headStart = sb.length
+                sb.append(range).append(" · ").append(context.getString(nameRes))
+                sb.setSpan(
+                    StyleSpan(Typeface.BOLD), headStart, sb.length,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
+                sb.append(" — ").append(context.getString(meanRes)).append('\n')
             }
-            line("0–50", R.string.aqi_good, R.string.aqi_mean_good, 0xFF4CAF50.toInt())
-            line("51–100", R.string.aqi_moderate, R.string.aqi_mean_moderate, 0xFFFFEB3B.toInt())
-            line("101–150", R.string.aqi_sensitive, R.string.aqi_mean_sensitive, 0xFFFF9800.toInt())
-            line("151–200", R.string.aqi_unhealthy, R.string.aqi_mean_unhealthy, 0xFFF44336.toInt())
-            line("201–300", R.string.aqi_very_unhealthy, R.string.aqi_mean_very, 0xFFBA68C8.toInt())
-            line("301+", R.string.aqi_hazardous, R.string.aqi_mean_hazardous, 0xFFE57373.toInt())
+            row("0–50", R.string.aqi_good, R.string.aqi_mean_good, 0xFF4CAF50.toInt())
+            row("51–100", R.string.aqi_moderate, R.string.aqi_mean_moderate, 0xFFFFEB3B.toInt())
+            row("101–150", R.string.aqi_sensitive, R.string.aqi_mean_sensitive, 0xFFFF9800.toInt())
+            row("151–200", R.string.aqi_unhealthy, R.string.aqi_mean_unhealthy, 0xFFF44336.toInt())
+            row("201–300", R.string.aqi_very_unhealthy, R.string.aqi_mean_very, 0xFFAB47BC.toInt())
+            row("301+", R.string.aqi_hazardous, R.string.aqi_mean_hazardous, 0xFFB03052.toInt())
             sb.append('\n').append(context.getString(R.string.aqi_scale_note))
-            AlertDialog.Builder(context)
-                .setTitle(R.string.aqi_scale_title)
+            sb.setSpan(
+                ForegroundColorSpan(0xFFFFFFFF.toInt()), 0, sb.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+
+            val dialog = AlertDialog.Builder(context)
                 .setMessage(sb)
                 .setPositiveButton(android.R.string.ok, null)
-                .show()
+                .create()
+            dialog.window?.setBackgroundDrawable(
+                GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 16f * dens
+                    setColor(0xFF263238.toInt())
+                }
+            )
+            dialog.show()
+            dialog.findViewById<TextView>(android.R.id.message)
+                ?.setTextColor(0xFFFFFFFF.toInt())
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(0xFF4FC3F7.toInt())
         }
 
         private fun syncHeaderHeight() {
@@ -729,8 +797,8 @@ class CityPagerAdapter(
             aqi <= 100 -> R.string.aqi_moderate to 0xFFFFEB3B.toInt()
             aqi <= 150 -> R.string.aqi_sensitive to 0xFFFF9800.toInt()
             aqi <= 200 -> R.string.aqi_unhealthy to 0xFFF44336.toInt()
-            aqi <= 300 -> R.string.aqi_very_unhealthy to 0xFF9C27B0.toInt()
-            else -> R.string.aqi_hazardous to 0xFF7E0023.toInt()
+            aqi <= 300 -> R.string.aqi_very_unhealthy to 0xFFAB47BC.toInt()
+            else -> R.string.aqi_hazardous to 0xFFB03052.toInt()
         }
 
         private fun setPollutant(tv: TextView, v: Double?, decimals: Int) {
@@ -805,7 +873,7 @@ class CityPagerAdapter(
                 bindAstronomy(null)
                 bindAqi(null)
                 b.textAsOf.text = diagnosticText ?: ""
-                b.root.post { syncHeaderHeight() }
+                b.root.post { syncHeaderHeight(); alignRingToCategory() }
                 return
             }
             val day = isDayNow(data)
@@ -844,7 +912,7 @@ class CityPagerAdapter(
                 R.string.as_of,
                 WeatherFormat.shortDate(asOfTime) + ", " + WeatherFormat.time(asOfTime)
             )
-            b.root.post { syncHeaderHeight() }
+            b.root.post { syncHeaderHeight(); alignRingToCategory() }
         }
 
         private fun bindAstronomy(data: WeatherData?) {
