@@ -21,6 +21,8 @@ data class WeatherResult(
  * METAR не даёт прогноз — прогноз долистывается от Open-Meteo.
  * Резервная цепочка: выбранный → Open-Meteo → MET Norway.
  * Пустого экрана из-за отказа одного источника не будет.
+ * AQI: после успешной погоды отдельный запрос качества воздуха;
+ * отказ AQI НЕ ломает погоду (карточка просто скрывается). В кэш AQI не пишется.
  */
 class WeatherRepository(context: Context) {
 
@@ -92,11 +94,14 @@ class WeatherRepository(context: Context) {
             if (id == PROVIDER_OWM && getOwmApiKey().isBlank()) continue
             val data = fetchFromNetwork(id, lat, lon)
             if (data != null) {
-                cache.save(effectiveId, lat, lon, data)
+                // AQI отдельным запросом; null = карточка скрыта, погода не страдает.
+                val aqi = AirQualityProvider().getAirQuality(lat, lon)
+                val full = if (aqi != null) data.copy(airQuality = aqi) else data
+                cache.save(effectiveId, lat, lon, full)
                 settings.lastUpdateTime = System.currentTimeMillis()
                 settings.lastError = null
                 val note = if (id != effectiveId) "резервный источник: ${createProvider(id).name}" else null
-                return WeatherResult(data, false, note)
+                return WeatherResult(full, false, note)
             }
             errors.append(createProvider(id).name).append(": отказ; ")
             if (id == PROVIDER_OPEN_METEO) {
@@ -109,7 +114,6 @@ class WeatherRepository(context: Context) {
             settings.lastError = msg
             return WeatherResult(stale, true, msg)
         }
-
         val msg = "Не удалось получить данные. " + errors
         settings.lastError = msg
         return WeatherResult(null, false, msg)
