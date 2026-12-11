@@ -9,7 +9,8 @@
      УМНАЯ ШАПКА: высота растёт под фактический текст+мини-строку при любом шрифте.
      ЛЕНТЫ: по 5 колонок на экран, масштаб +25%.
      РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей (обмен при занятой роли).
-     AQI: карточка качества воздуха (кольцо + 6 примесей); скрыта, если данных нет.
+     AQI: карточка ВСЕГДА видна (без данных = «Нет данных» + прочерки);
+     вид как WM8: колонки цифр, кольцо 120dp с подписью, тап по кольцу = шкала.
      АСТРОНОМИЯ: слева крупная луна (130dp) с фазой НАД ней;
      справа полукруг солнца с шлейфом света и точками-ограничителями, долгота дня НАД аркой. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -380,7 +381,7 @@
                 </HorizontalScrollView>
             </LinearLayout>
 
-            <!-- Карточка: качество воздуха. Скрыта, если данных нет. -->
+            <!-- Карточка: качество воздуха. ВСЕГДА видна; без данных = прочерки. -->
             <LinearLayout
                 android:id="@+id/cardAqi"
                 android:layout_width="match_parent"
@@ -390,8 +391,7 @@
                 android:layout_marginEnd="10dp"
                 android:background="@drawable/bg_card"
                 android:orientation="vertical"
-                android:padding="12dp"
-                android:visibility="gone">
+                android:padding="12dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -415,22 +415,23 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
-                        android:textColor="@color/white_50"
-                        android:textSize="11sp" />
+                        android:textColor="@color/white_70"
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/aqiCategory"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="6dp"
+                    android:background="?attr/selectableItemBackground"
                     android:textColor="@color/white"
-                    android:textSize="18sp" />
+                    android:textSize="20sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="6dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -446,12 +447,28 @@
                             android:orientation="horizontal">
 
                             <TextView
+                                android:id="@+id/aqiPm25Label"
+                                android:layout_width="58dp"
+                                android:layout_height="wrap_content"
+                                android:text="PM2.5"
+                                android:textColor="@color/card_header_text"
+                                android:textSize="14sp" />
+
+                            <TextView
                                 android:id="@+id/aqiPm25"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:maxLines="1"
                                 android:textColor="@color/white"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/aqiPm10Label"
+                                android:layout_width="52dp"
+                                android:layout_height="wrap_content"
+                                android:text="PM10"
+                                android:textColor="@color/card_header_text"
                                 android:textSize="14sp" />
 
                             <TextView
@@ -461,14 +478,22 @@
                                 android:layout_weight="1"
                                 android:maxLines="1"
                                 android:textColor="@color/white"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                         </LinearLayout>
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="2dp"
                             android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/aqiNo2Label"
+                                android:layout_width="58dp"
+                                android:layout_height="wrap_content"
+                                android:text="NO₂"
+                                android:textColor="@color/card_header_text"
+                                android:textSize="14sp" />
 
                             <TextView
                                 android:id="@+id/aqiNo2"
@@ -477,6 +502,14 @@
                                 android:layout_weight="1"
                                 android:maxLines="1"
                                 android:textColor="@color/white"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/aqiSo2Label"
+                                android:layout_width="52dp"
+                                android:layout_height="wrap_content"
+                                android:text="SO₂"
+                                android:textColor="@color/card_header_text"
                                 android:textSize="14sp" />
 
                             <TextView
@@ -486,14 +519,22 @@
                                 android:layout_weight="1"
                                 android:maxLines="1"
                                 android:textColor="@color/white"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                         </LinearLayout>
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="2dp"
                             android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/aqiCoLabel"
+                                android:layout_width="58dp"
+                                android:layout_height="wrap_content"
+                                android:text="CO"
+                                android:textColor="@color/card_header_text"
+                                android:textSize="14sp" />
 
                             <TextView
                                 android:id="@+id/aqiCo"
@@ -502,6 +543,14 @@
                                 android:layout_weight="1"
                                 android:maxLines="1"
                                 android:textColor="@color/white"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/aqiO3Label"
+                                android:layout_width="52dp"
+                                android:layout_height="wrap_content"
+                                android:text="O₃"
+                                android:textColor="@color/card_header_text"
                                 android:textSize="14sp" />
 
                             <TextView
@@ -511,35 +560,59 @@
                                 android:layout_weight="1"
                                 android:maxLines="1"
                                 android:textColor="@color/white"
-                                android:textSize="14sp" />
+                                android:textSize="15sp" />
                         </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/aqiUnits"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/aqi_units"
+                            android:textColor="@color/white_70"
+                            android:textSize="13sp" />
                     </LinearLayout>
 
-                    <com.v8td.allclear.ui.AqiRingView
-                        android:id="@+id/aqiRing"
-                        android:layout_width="96dp"
-                        android:layout_height="96dp"
-                        android:layout_marginStart="12dp" />
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
+
+                        <com.v8td.allclear.ui.AqiRingView
+                            android:id="@+id/aqiRing"
+                            android:layout_width="120dp"
+                            android:layout_height="120dp" />
+
+                        <TextView
+                            android:id="@+id/aqiRingCaption"
+                            android:layout_width="120dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center"
+                            android:text="@string/aqi_ring_caption"
+                            android:textColor="@color/white_70"
+                            android:textSize="12sp" />
+                    </LinearLayout>
                 </LinearLayout>
 
-                <TextView
-                    android:id="@+id/aqiUnits"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/aqi_units"
-                    android:textColor="@color/white_50"
-                    android:textSize="11sp" />
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@color/card_divider" />
 
                 <TextView
                     android:id="@+id/aqiAttribution"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="6dp"
                     android:gravity="center"
                     android:text="@string/aqi_attribution"
                     android:textColor="@color/white_50"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
