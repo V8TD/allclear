@@ -37,6 +37,8 @@ import kotlin.math.roundToInt
  * Маркеры восхода/заката: только БУДУЩИЕ (прошедший закат не показываем),
  * по всем суткам прогноза в 24-часовом окне.
  * Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
+ * РОЛИ КАРТОЧЕК: тап по названию карточки = меню ролей; занятая роль = обмен местами;
+ * порядок в card_slots; textAsOf всегда последний.
  */
 class CityPagerAdapter(
     private val context: Context
@@ -244,11 +246,16 @@ class CityPagerAdapter(
             binding.miniValue0, binding.miniValue1, binding.miniValue2, binding.miniValue3
         )
 
+        /** Порядок ролей карточек по умолчанию и список всех ролей для меню. */
+        private val cardRoleKeys = listOf("hourly", "daily", "details", "astronomy")
+
         init {
             setupScrollHaptics()
             setupInsets()
             setupScenePush()
             setupMiniChooser()
+            setupCardChoosers()
+            ensureCardOrder()
             syncPushZone()
             binding.headerText.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 syncHeaderHeight()
@@ -256,6 +263,89 @@ class CityPagerAdapter(
             binding.miniRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 syncHeaderHeight()
                 syncPushZone()
+            }
+        }
+
+        private fun cardKeys(): MutableList<String> {
+            val raw = prefs.getString("card_slots", null)
+                ?: cardRoleKeys.joinToString(",")
+            val seen = LinkedHashSet<String>()
+            for (p in raw.split(",")) {
+                val k = p.trim()
+                if (k in cardRoleKeys) seen.add(k)
+            }
+            for (k in cardRoleKeys) seen.add(k)
+            return seen.toMutableList()
+        }
+
+        private fun saveCardKeys(list: List<String>) {
+            prefs.edit().putString("card_slots", list.joinToString(",")).apply()
+        }
+
+        private fun cardView(key: String): View = when (key) {
+            "hourly" -> binding.cardHourly
+            "daily" -> binding.cardDaily
+            "details" -> binding.cardDetails
+            else -> binding.cardAstronomy
+        }
+
+        private fun roleLabel(key: String): String = context.getString(
+            when (key) {
+                "hourly" -> R.string.hourly_forecast
+                "daily" -> R.string.daily_forecast
+                "details" -> R.string.details
+                else -> R.string.astronomy
+            }
+        )
+
+        /** Ставит карточки в порядке card_slots; textAsOf остаётся последним. */
+        private fun ensureCardOrder() {
+            val keys = cardKeys()
+            for (i in keys.indices) {
+                val v = cardView(keys[i])
+                val target = 1 + i
+                if (binding.cardsDeck.indexOfChild(v) != target) {
+                    binding.cardsDeck.removeView(v)
+                    binding.cardsDeck.addView(v, target)
+                }
+            }
+        }
+
+        /** Тап по названию карточки = меню ролей; занятая роль = обмен местами. */
+        private fun setupCardChoosers() {
+            val headers = listOf(
+                binding.headerHourly to "hourly",
+                binding.headerDaily to "daily",
+                binding.headerDetails to "details",
+                binding.headerAstronomy to "astronomy"
+            )
+            for ((header, key) in headers) {
+                header.setOnClickListener { anchor ->
+                    val slot = binding.cardsDeck.indexOfChild(cardView(key)) - 1
+                    if (slot < 0) return@setOnClickListener
+                    val keys = cardKeys()
+                    val popup = PopupMenu(context, anchor)
+                    popup.menu.setHeaderTitle(R.string.card_role_title)
+                    for ((n, k) in cardRoleKeys.withIndex()) {
+                        val item = popup.menu.add(0, n, n, roleLabel(k))
+                        item.isEnabled = k != keys[slot]
+                    }
+                    popup.setOnMenuItemClickListener { item ->
+                        val chosen = cardRoleKeys[item.itemId]
+                        val cur = cardKeys()
+                        val from = cur.indexOf(chosen)
+                        if (from >= 0 && from != slot) {
+                            val tmp = cur[from]
+                            cur[from] = cur[slot]
+                            cur[slot] = tmp
+                            saveCardKeys(cur)
+                            ensureCardOrder()
+                            anchor.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        }
+                        true
+                    }
+                    popup.show()
+                }
             }
         }
 
@@ -581,6 +671,7 @@ class CityPagerAdapter(
         fun bind(city: City, data: WeatherData?) {
             val b = binding
             lastData = data
+            ensureCardOrder()
             val rawName = city.name
             val comma = rawName.indexOf(',')
             b.textCity.text = if (comma > 0) rawName.substring(0, comma).trim() else rawName
