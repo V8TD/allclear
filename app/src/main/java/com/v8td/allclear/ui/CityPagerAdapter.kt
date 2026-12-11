@@ -19,6 +19,7 @@ import android.widget.HorizontalScrollView
 import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.GridLayoutManager
@@ -41,7 +42,8 @@ import kotlin.math.roundToInt
  * Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
  * РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
  * порядок в card_slots; textAsOf всегда последний.
- * AQI: карточка качества воздуха (5-я роль); скрыта, если данных нет.
+ * AQI: карточка ВСЕГДА видна (без данных = «Нет данных» + прочерки);
+ * тап по кольцу/категории/подписи = шкала US AQI с пояснениями.
  */
 class CityPagerAdapter(
     private val context: Context
@@ -258,6 +260,7 @@ class CityPagerAdapter(
             setupScenePush()
             setupMiniChooser()
             setupCardChoosers()
+            setupAqiInfo()
             ensureCardOrder()
             syncPushZone()
             binding.headerText.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -364,6 +367,41 @@ class CityPagerAdapter(
                     popup.show()
                 }
             }
+        }
+
+        /** Тап по кольцу/категории/подписи = шкала US AQI с пояснениями. */
+        private fun setupAqiInfo() {
+            val click = View.OnClickListener { showAqiScale() }
+            binding.aqiRing.setOnClickListener(click)
+            binding.aqiCategory.setOnClickListener(click)
+            binding.aqiRingCaption.setOnClickListener(click)
+            binding.aqiRing.contentDescription = context.getString(R.string.aqi_scale_title)
+        }
+
+        private fun showAqiScale() {
+            val sb = SpannableStringBuilder()
+            fun line(range: String, nameRes: Int, meanRes: Int, color: Int) {
+                val start = sb.length
+                sb.append(range).append(" · ")
+                    .append(context.getString(nameRes)).append(" — ")
+                    .append(context.getString(meanRes)).append('\n')
+                sb.setSpan(
+                    ForegroundColorSpan(color), start, sb.length - 1,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            line("0–50", R.string.aqi_good, R.string.aqi_mean_good, 0xFF4CAF50.toInt())
+            line("51–100", R.string.aqi_moderate, R.string.aqi_mean_moderate, 0xFFFFEB3B.toInt())
+            line("101–150", R.string.aqi_sensitive, R.string.aqi_mean_sensitive, 0xFFFF9800.toInt())
+            line("151–200", R.string.aqi_unhealthy, R.string.aqi_mean_unhealthy, 0xFFF44336.toInt())
+            line("201–300", R.string.aqi_very_unhealthy, R.string.aqi_mean_very, 0xFFBA68C8.toInt())
+            line("301+", R.string.aqi_hazardous, R.string.aqi_mean_hazardous, 0xFFE57373.toInt())
+            sb.append('\n').append(context.getString(R.string.aqi_scale_note))
+            AlertDialog.Builder(context)
+                .setTitle(R.string.aqi_scale_title)
+                .setMessage(sb)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
         }
 
         private fun syncHeaderHeight() {
@@ -685,7 +723,7 @@ class CityPagerAdapter(
             return sb
         }
 
-        /** Категория US AQI: строка + цвет кольца/слова. */
+        /** Категория US AQI: строка + цвет кольца/числа. */
         private fun aqiCategory(aqi: Int): Pair<Int, Int> = when {
             aqi <= 50 -> R.string.aqi_good to 0xFF4CAF50.toInt()
             aqi <= 100 -> R.string.aqi_moderate to 0xFFFFEB3B.toInt()
@@ -695,38 +733,42 @@ class CityPagerAdapter(
             else -> R.string.aqi_hazardous to 0xFF7E0023.toInt()
         }
 
-        private fun setPollutant(tv: TextView, label: String, v: Double?, decimals: Int) {
-            val value = if (v == null) WeatherFormat.DASH
+        private fun setPollutant(tv: TextView, v: Double?, decimals: Int) {
+            tv.text = if (v == null) WeatherFormat.DASH
             else String.format(Locale.US, if (decimals == 0) "%.0f" else "%.1f", v)
-            val sb = SpannableStringBuilder(label + "  " + value)
-            sb.setSpan(
-                ForegroundColorSpan(0xFF90A4AE.toInt()),
-                0, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            tv.text = sb
         }
 
+        /** Карточка ВСЕГДА видна: без данных = «Нет данных» + прочерки. */
         private fun bindAqi(data: WeatherData?) {
             val b = binding
             val aq = data?.airQuality
+            b.cardAqi.visibility = View.VISIBLE
             if (aq == null) {
-                b.cardAqi.visibility = View.GONE
+                b.aqiUpdated.text = ""
+                b.aqiCategory.text = context.getString(R.string.aqi_no_data)
+                b.aqiCategory.setTextColor(0xFFFFFFFF.toInt())
+                b.aqiRing.setAqi(null, 0xFF78909C.toInt())
+                setPollutant(b.aqiPm25, null, 0)
+                setPollutant(b.aqiPm10, null, 0)
+                setPollutant(b.aqiNo2, null, 0)
+                setPollutant(b.aqiSo2, null, 0)
+                setPollutant(b.aqiCo, null, 1)
+                setPollutant(b.aqiO3, null, 0)
                 return
             }
-            b.cardAqi.visibility = View.VISIBLE
             b.aqiUpdated.text = context.getString(
                 R.string.aqi_updated_at, WeatherFormat.time(aq.time)
             )
             val (catRes, color) = aqiCategory(aq.usAqi)
             b.aqiCategory.text = context.getString(catRes)
-            b.aqiCategory.setTextColor(color)
+            b.aqiCategory.setTextColor(0xFFFFFFFF.toInt())
             b.aqiRing.setAqi(aq.usAqi, color)
-            setPollutant(b.aqiPm25, "PM2.5", aq.pm25, 0)
-            setPollutant(b.aqiPm10, "PM10", aq.pm10, 0)
-            setPollutant(b.aqiNo2, "NO₂", aq.no2, 0)
-            setPollutant(b.aqiSo2, "SO₂", aq.so2, 0)
-            setPollutant(b.aqiCo, "CO", aq.co, 1)
-            setPollutant(b.aqiO3, "O₃", aq.o3, 0)
+            setPollutant(b.aqiPm25, aq.pm25, 0)
+            setPollutant(b.aqiPm10, aq.pm10, 0)
+            setPollutant(b.aqiNo2, aq.no2, 0)
+            setPollutant(b.aqiSo2, aq.so2, 0)
+            setPollutant(b.aqiCo, aq.co, 1)
+            setPollutant(b.aqiO3, aq.o3, 0)
         }
 
         fun bind(city: City, data: WeatherData?) {
