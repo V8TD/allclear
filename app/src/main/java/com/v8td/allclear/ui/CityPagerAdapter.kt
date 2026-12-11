@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
@@ -29,18 +30,18 @@ import com.v8td.allclear.data.WeatherData
 import com.v8td.allclear.databinding.PageCityBinding
 import com.v8td.allclear.util.WeatherFormat
 import java.util.Calendar
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
  * Страницы городов. ДВА СЛОЯ + КРЮКИ + УМНАЯ ШАПКА + настраиваемая мини-строка.
  * Плитки: ветер на всю ширину (span 2), остальные 2 колонки.
- * Маркеры восхода/заката: только БУДУЩИЕ (прошедший закат не показываем),
- * по всем суткам прогноза в 24-часовом окне.
+ * Маркеры восхода/заката: только БУДУЩИЕ, по всем суткам прогноза в 24-часовом окне.
  * Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
- * РОЛИ КАРТОЧЕК: три точки перед названием = подсказка меню; тап по названию = меню ролей
- * (заголовок — приглушённая строка, setHeaderTitle у PopupMenu нет);
- * занятая роль = обмен местами; порядок в card_slots; textAsOf всегда последний.
+ * РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
+ * порядок в card_slots; textAsOf всегда последний.
+ * AQI: карточка качества воздуха (5-я роль); скрыта, если данных нет.
  */
 class CityPagerAdapter(
     private val context: Context
@@ -248,8 +249,8 @@ class CityPagerAdapter(
             binding.miniValue0, binding.miniValue1, binding.miniValue2, binding.miniValue3
         )
 
-        /** Порядок ролей карточек по умолчанию и список всех ролей для меню. */
-        private val cardRoleKeys = listOf("hourly", "daily", "details", "astronomy")
+        /** Порядок ролей карточек по умолчанию (AQI после ежедневной, как WM8). */
+        private val cardRoleKeys = listOf("hourly", "daily", "aqi", "details", "astronomy")
 
         init {
             setupScrollHaptics()
@@ -287,6 +288,7 @@ class CityPagerAdapter(
         private fun cardView(key: String): View = when (key) {
             "hourly" -> binding.cardHourly
             "daily" -> binding.cardDaily
+            "aqi" -> binding.cardAqi
             "details" -> binding.cardDetails
             else -> binding.cardAstronomy
         }
@@ -295,6 +297,7 @@ class CityPagerAdapter(
             when (key) {
                 "hourly" -> R.string.hourly_forecast
                 "daily" -> R.string.daily_forecast
+                "aqi" -> R.string.aqi_title
                 "details" -> R.string.details
                 else -> R.string.astronomy
             }
@@ -319,6 +322,7 @@ class CityPagerAdapter(
             val headers = listOf(
                 binding.headerHourly to "hourly",
                 binding.headerDaily to "daily",
+                binding.headerAqi to "aqi",
                 binding.headerDetails to "details",
                 binding.headerAstronomy to "astronomy"
             )
@@ -681,6 +685,50 @@ class CityPagerAdapter(
             return sb
         }
 
+        /** Категория US AQI: строка + цвет кольца/слова. */
+        private fun aqiCategory(aqi: Int): Pair<Int, Int> = when {
+            aqi <= 50 -> R.string.aqi_good to 0xFF4CAF50.toInt()
+            aqi <= 100 -> R.string.aqi_moderate to 0xFFFFEB3B.toInt()
+            aqi <= 150 -> R.string.aqi_sensitive to 0xFFFF9800.toInt()
+            aqi <= 200 -> R.string.aqi_unhealthy to 0xFFF44336.toInt()
+            aqi <= 300 -> R.string.aqi_very_unhealthy to 0xFF9C27B0.toInt()
+            else -> R.string.aqi_hazardous to 0xFF7E0023.toInt()
+        }
+
+        private fun setPollutant(tv: TextView, label: String, v: Double?, decimals: Int) {
+            val value = if (v == null) WeatherFormat.DASH
+            else String.format(Locale.US, if (decimals == 0) "%.0f" else "%.1f", v)
+            val sb = SpannableStringBuilder(label + "  " + value)
+            sb.setSpan(
+                ForegroundColorSpan(0xFF90A4AE.toInt()),
+                0, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            tv.text = sb
+        }
+
+        private fun bindAqi(data: WeatherData?) {
+            val b = binding
+            val aq = data?.airQuality
+            if (aq == null) {
+                b.cardAqi.visibility = View.GONE
+                return
+            }
+            b.cardAqi.visibility = View.VISIBLE
+            b.aqiUpdated.text = context.getString(
+                R.string.aqi_updated_at, WeatherFormat.time(aq.time)
+            )
+            val (catRes, color) = aqiCategory(aq.usAqi)
+            b.aqiCategory.text = context.getString(catRes)
+            b.aqiCategory.setTextColor(color)
+            b.aqiRing.setAqi(aq.usAqi, color)
+            setPollutant(b.aqiPm25, "PM2.5", aq.pm25, 0)
+            setPollutant(b.aqiPm10, "PM10", aq.pm10, 0)
+            setPollutant(b.aqiNo2, "NO₂", aq.no2, 0)
+            setPollutant(b.aqiSo2, "SO₂", aq.so2, 0)
+            setPollutant(b.aqiCo, "CO", aq.co, 1)
+            setPollutant(b.aqiO3, "O₃", aq.o3, 0)
+        }
+
         fun bind(city: City, data: WeatherData?) {
             val b = binding
             lastData = data
@@ -713,6 +761,7 @@ class CityPagerAdapter(
                 b.sunArcView.setSunTimes(0L, 0L)
                 tilesAdapter.submit(null)
                 bindAstronomy(null)
+                bindAqi(null)
                 b.textAsOf.text = diagnosticText ?: ""
                 b.root.post { syncHeaderHeight() }
                 return
@@ -746,6 +795,7 @@ class CityPagerAdapter(
             })
             tilesAdapter.submit(data)
             bindAstronomy(data)
+            bindAqi(data)
             val asOfTime = if (data.observationTime > 0) data.observationTime
             else System.currentTimeMillis()
             b.textAsOf.text = context.getString(
