@@ -36,11 +36,13 @@ data class WeatherData(
     /** ПЛИТКИ +5: смещение часового пояса города от UTC, секунды (null — провайдер не отдаёт). */
     val utcOffsetSeconds: Int? = null,
     /** ПЛИТКИ +5: высота над уровнем моря, метры (null — нет данных). */
-    val elevationMeters: Double? = null
+    val elevationMeters: Double? = null,
+    /** AQI: качество воздуха (null — нет данных, карточка скрыта). В кэш не пишется. */
+    val airQuality: AirQualityData? = null
 )
 
 /** БЛОК C: ветер/направление/мм — nullable с default (старый кэш читается).
- *  СУТКИ+: восход/закат по дням для маркеров суточной ленты (0 — нет данных). */
+    СУТКИ+: восход/закат по дням для маркеров суточной ленты (0 — нет данных). */
 data class DailyForecast(
     val date: Long,
     val tempMin: Double,
