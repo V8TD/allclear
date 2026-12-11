@@ -1,6 +1,7 @@
 package com.v8td.allclear.ui
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Rect
 import android.os.Build
 import android.text.SpannableStringBuilder
@@ -37,8 +38,9 @@ import kotlin.math.roundToInt
  * Маркеры восхода/заката: только БУДУЩИЕ (прошедший закат не показываем),
  * по всем суткам прогноза в 24-часовом окне.
  * Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
- * РОЛИ КАРТОЧЕК: тап по названию карточки = меню ролей; занятая роль = обмен местами;
- * порядок в card_slots; textAsOf всегда последний.
+ * РОЛИ КАРТОЧЕК: три точки перед названием = подсказка меню; тап по названию = меню ролей
+ * (заголовок — приглушённая строка, setHeaderTitle у PopupMenu нет);
+ * занятая роль = обмен местами; порядок в card_slots; textAsOf всегда последний.
  */
 class CityPagerAdapter(
     private val context: Context
@@ -311,8 +313,9 @@ class CityPagerAdapter(
             }
         }
 
-        /** Тап по названию карточки = меню ролей; занятая роль = обмен местами. */
+        /** Три точки перед названием + тап по названию = меню ролей; занятая роль = обмен. */
         private fun setupCardChoosers() {
+            val dens = binding.root.resources.displayMetrics.density
             val headers = listOf(
                 binding.headerHourly to "hourly",
                 binding.headerDaily to "daily",
@@ -320,17 +323,27 @@ class CityPagerAdapter(
                 binding.headerAstronomy to "astronomy"
             )
             for ((header, key) in headers) {
+                header.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    R.drawable.ic_card_menu, 0, 0, 0
+                )
+                header.compoundDrawablePadding = (6f * dens).toInt()
+                header.setCompoundDrawableTintList(
+                    ColorStateList.valueOf(context.getColor(R.color.card_header_text))
+                )
                 header.setOnClickListener { anchor ->
                     val slot = binding.cardsDeck.indexOfChild(cardView(key)) - 1
                     if (slot < 0) return@setOnClickListener
                     val keys = cardKeys()
                     val popup = PopupMenu(context, anchor)
-                    popup.menu.setHeaderTitle(R.string.card_role_title)
+                    // Заголовок меню: у PopupMenu нет setHeaderTitle → приглушённая строка.
+                    val titleItem = popup.menu.add(0, 999, 0, R.string.card_role_title)
+                    titleItem.isEnabled = false
                     for ((n, k) in cardRoleKeys.withIndex()) {
-                        val item = popup.menu.add(0, n, n, roleLabel(k))
+                        val item = popup.menu.add(0, n, n + 1, roleLabel(k))
                         item.isEnabled = k != keys[slot]
                     }
                     popup.setOnMenuItemClickListener { item ->
+                        if (item.itemId == 999) return@setOnMenuItemClickListener true
                         val chosen = cardRoleKeys[item.itemId]
                         val cur = cardKeys()
                         val from = cur.indexOf(chosen)
