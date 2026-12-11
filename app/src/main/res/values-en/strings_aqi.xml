@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aqi_title">Air quality</string>
+    <string name="aqi_updated_at">Updated at %1$s</string>
+    <string name="aqi_good">Good</string>
+    <string name="aqi_moderate">Moderate</string>
+    <string name="aqi_sensitive">Unhealthy for sensitive groups</string>
+    <string name="aqi_unhealthy">Unhealthy</string>
+    <string name="aqi_very_unhealthy">Very unhealthy</string>
+    <string name="aqi_hazardous">Hazardous</string>
+    <string name="aqi_units">Units: µg/m³ (CO: mg/m³)</string>
+    <string name="aqi_attribution">Data: Open-Meteo · CAMS</string>
+</resources>
