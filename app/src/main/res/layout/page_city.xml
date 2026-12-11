@@ -9,8 +9,9 @@
      УМНАЯ ШАПКА: высота растёт под фактический текст+мини-строку при любом шрифте.
      ЛЕНТЫ: по 5 колонок на экран, масштаб +25%.
      РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей (обмен при занятой роли).
-     AQI: карточка ВСЕГДА видна (без данных = «Нет данных» + прочерки);
-     вид как WM8: колонки цифр, кольцо 120dp с подписью, тап по кольцу = шкала.
+     AQI: карточка ВСЕГДА видна; «Хорошее» и данные слева плотной колонкой,
+     кольцо справа с верхом на уровне строчных букв категории (margin считает адаптер),
+     подпись «Индекс качества воздуха» — внутри разрыва кольца снизу.
      АСТРОНОМИЯ: слева крупная луна (130dp) с фазой НАД ней;
      справа полукруг солнца с шлейфом света и точками-ограничителями, долгота дня НАД аркой. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -419,20 +420,11 @@
                         android:textSize="13sp" />
                 </LinearLayout>
 
-                <TextView
-                    android:id="@+id/aqiCategory"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:textColor="@color/white"
-                    android:textSize="20sp" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center_vertical"
+                    android:layout_marginTop="4dp"
+                    android:gravity="top"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -441,9 +433,18 @@
                         android:layout_weight="1"
                         android:orientation="vertical">
 
+                        <TextView
+                            android:id="@+id/aqiCategory"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:textColor="@color/white"
+                            android:textSize="20sp" />
+
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
                             android:orientation="horizontal">
 
                             <TextView
@@ -573,42 +574,18 @@
                             android:textSize="13sp" />
                     </LinearLayout>
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical">
-
-                        <com.v8td.allclear.ui.AqiRingView
-                            android:id="@+id/aqiRing"
-                            android:layout_width="120dp"
-                            android:layout_height="120dp" />
-
-                        <TextView
-                            android:id="@+id/aqiRingCaption"
-                            android:layout_width="120dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:background="?attr/selectableItemBackground"
-                            android:gravity="center"
-                            android:text="@string/aqi_ring_caption"
-                            android:textColor="@color/white_70"
-                            android:textSize="12sp" />
-                    </LinearLayout>
+                    <com.v8td.allclear.ui.AqiRingView
+                        android:id="@+id/aqiRing"
+                        android:layout_width="120dp"
+                        android:layout_height="120dp"
+                        android:layout_marginStart="12dp" />
                 </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginTop="10dp"
-                    android:background="@color/card_divider" />
 
                 <TextView
                     android:id="@+id/aqiAttribution"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="10dp"
                     android:gravity="center"
                     android:text="@string/aqi_attribution"
                     android:textColor="@color/white_50"
