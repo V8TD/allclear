@@ -18,6 +18,7 @@ import kotlin.math.min
  * В центре число (цвет категории) и AQI, в разрыве снизу — подпись
  * «Индекс качества воздуха» в две строки (StaticLayout, строится один раз).
  * null = данных нет: дорожка + прочерк.
+ * Размер 132dp, линия дорожки 4dp / дуги 5.6dp (толще, ближе к WM8).
  */
 class AqiRingView @JvmOverloads constructor(
     context: Context,
@@ -45,11 +46,11 @@ class AqiRingView @JvmOverloads constructor(
 
     init {
         trackPaint.style = Paint.Style.STROKE
-        trackPaint.strokeWidth = 3.2f * d
+        trackPaint.strokeWidth = 4f * d
         trackPaint.strokeCap = Paint.Cap.ROUND
         trackPaint.color = 0xB3FFFFFF.toInt()
         arcPaint.style = Paint.Style.STROKE
-        arcPaint.strokeWidth = 4.6f * d
+        arcPaint.strokeWidth = 5.6f * d
         arcPaint.strokeCap = Paint.Cap.ROUND
         numPaint.textSize = 30f * d
         numPaint.textAlign = Paint.Align.CENTER
@@ -67,14 +68,14 @@ class AqiRingView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val s = (120f * d).toInt()
+        val s = (132f * d).toInt()
         setMeasuredDimension(resolveSize(s, widthMeasureSpec), resolveSize(s, heightMeasureSpec))
     }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val r = min(cx, cy) - 4f * d
+        val r = min(cx, cy) - 5f * d
         if (r <= 0f) return
         rect.set(cx - r, cy - r, cx + r, cy + r)
 
