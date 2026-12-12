@@ -49,7 +49,8 @@ import kotlin.math.roundToInt
  * Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
  * РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
  * порядок в card_slots; textAsOf всегда последний.
- * AQI: карточка ВСЕГДА видна; верх кольца = верхушки букв категории;
+ * AQI: карточка ВСЕГДА видна; верх кольца = верх содержимого карточки;
+ * подпись под кольцом выровнена так, что «воздуха» в одной строке с «Единицы:…»;
  * тап по кольцу/категории/подписи = легенда шкалы (цветные квадратики + белый текст).
  */
 class CityPagerAdapter(
@@ -249,7 +250,6 @@ class CityPagerAdapter(
         private var statusInset = 0
         private var astronomyWasVisible = false
         private val visibleRect = Rect()
-        private val textBounds = Rect()
         private val miniTiles = arrayOf(
             binding.miniTile0, binding.miniTile1, binding.miniTile2, binding.miniTile3
         )
@@ -279,8 +279,11 @@ class CityPagerAdapter(
                 syncHeaderHeight()
                 syncPushZone()
             }
-            binding.aqiCategory.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                alignRingToCategory()
+            binding.aqiUnits.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                alignAqiColumn()
+            }
+            binding.aqiRingCaption.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                alignAqiColumn()
             }
         }
 
@@ -391,20 +394,28 @@ class CityPagerAdapter(
         }
 
         /**
-         * Верх кольца = верхушки заглавных букв слова категории (как WM8, чуть выше).
-         * Считается по реальному шрифту, поэтому работает при любом системном шрифте.
+         * Кольцо: верх колонки = верх содержимого карточки (красная черта).
+         * Подпись под кольцом: вторая строка («воздуха») ровно на базовой линии
+         * строки «Единицы:…». Считается по реальным layout, не на глаз.
          */
-        private fun alignRingToCategory() {
-            val tv = binding.aqiCategory
-            if (tv.height == 0 || tv.text.isNullOrEmpty()) return
-            tv.paint.getTextBounds("Х", 0, 1, textBounds)
-            val capTop = -textBounds.top
-            val dens = context.resources.displayMetrics.density
-            val target = (tv.baseline - capTop - (2f * dens).toInt()).coerceAtLeast(0)
-            val lp = binding.aqiRingColumn.layoutParams as? LinearLayout.LayoutParams ?: return
+        private fun alignAqiColumn() {
+            val b = binding
+            val colLp = b.aqiRingColumn.layoutParams as? LinearLayout.LayoutParams ?: return
+            if (colLp.topMargin != 0) {
+                colLp.topMargin = 0
+                b.aqiRingColumn.layoutParams = colLp
+            }
+            val cap = b.aqiRingCaption
+            val layout = cap.layout ?: return
+            if (layout.lineCount < 2) return
+            val units = b.aqiUnits
+            val ringH = b.aqiRing.height
+            if (units.height == 0 || cap.height == 0 || ringH == 0) return
+            val target = units.top + units.baseline - ringH - layout.getLineBaseline(1)
+            val lp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
             if (lp.topMargin != target) {
                 lp.topMargin = target
-                binding.aqiRingColumn.layoutParams = lp
+                cap.layoutParams = lp
             }
         }
 
@@ -875,7 +886,7 @@ class CityPagerAdapter(
                 bindAstronomy(null)
                 bindAqi(null)
                 b.textAsOf.text = diagnosticText ?: ""
-                b.root.post { syncHeaderHeight(); alignRingToCategory() }
+                b.root.post { syncHeaderHeight(); alignAqiColumn() }
                 return
             }
             val day = isDayNow(data)
@@ -914,7 +925,7 @@ class CityPagerAdapter(
                 R.string.as_of,
                 WeatherFormat.shortDate(asOfTime) + ", " + WeatherFormat.time(asOfTime)
             )
-            b.root.post { syncHeaderHeight(); alignRingToCategory() }
+            b.root.post { syncHeaderHeight(); alignAqiColumn() }
         }
 
         private fun bindAstronomy(data: WeatherData?) {
