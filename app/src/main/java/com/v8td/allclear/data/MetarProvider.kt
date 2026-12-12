@@ -1,15 +1,20 @@
 package com.v8td.allclear.data
 
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.exp
 import kotlin.math.pow
 
 /**
- * Провайдер AviationWeather METAR — только ТЕКУЩАЯ погода, без прогноза.
- * Ответ API — JSON-массив (не объект!). Лимит 100 запросов/мин.
- * Поиск ближайшей станции: /api/data/stationinfo?bbox=... (координаты — 3 знака).
- * ПЛИТКИ +5: высота станции из stationinfo (поле elev, метры).
- */
+Провайдер AviationWeather METAR — только ТЕКУЩАЯ погода, без прогноза.
+Ответ API — JSON-массив (не объект!). Лимит 100 запросов/мин.
+Поиск ближайшей станции: /api/data/stationinfo?bbox=... (координаты — 3 знака).
+Высота станции (stationinfo, поле elev, метры) кэшируется в памяти процесса:
+высота не меняется — не тратим запрос при каждом обновлении.
+Направление ветра: -1 = переменный (VRB) или нет данных → прочерк в UI,
+компас без стрелки. Давление: altim первым (гПа), slp запасным;
+0.0 = нет данных → прочерк в UI.
+*/
 class MetarProvider : BaseWeatherProvider() {
 
     override val name: String = "METAR"
@@ -18,18 +23,22 @@ class MetarProvider : BaseWeatherProvider() {
         private const val METAR_URL = "https://aviationweather.gov/api/data/metar"
         private const val STATION_URL = "https://aviationweather.gov/api/data/stationinfo"
         private const val UA = "AllClear/1.0 github.com/V8TD/allclear"
+        private val ICAO_REGEX = Regex("[A-Z0-9]{4}")
+        private val elevationCache = ConcurrentHashMap<String, Double>()
     }
 
     /** Запрос по конкретному ICAO-коду (ручной ввод в настройках). */
     suspend fun getWeatherByIcao(icao: String): WeatherData? {
         val code = icao.trim().uppercase()
-        if (code.length != 4) return null
+        if (!ICAO_REGEX.matches(code)) return null
         val url = "$METAR_URL?ids=$code&format=json&hours=2"
         val arr = fetchJsonArray(url, mapOf("User-Agent" to UA)) ?: return null
         if (arr.length() == 0) return null
         return try {
             val data = parseMetar(arr.getJSONObject(0))
-            data.copy(elevationMeters = fetchStationElevation(code))
+            val elev = elevationCache[code]
+                ?: fetchStationElevation(code)?.also { elevationCache[code] = it }
+            data.copy(elevationMeters = elev)
         } catch (e: Exception) {
             null
         }
@@ -41,7 +50,7 @@ class MetarProvider : BaseWeatherProvider() {
         return getWeatherByIcao(icao)
     }
 
-    /** ПЛИТКИ +5: высота станции (метры). Один дополнительный запрос, лимит не нарушаем. */
+    /** Высота станции (метры). Один запрос на станцию за жизнь процесса. */
     private suspend fun fetchStationElevation(icao: String): Double? {
         val arr = fetchJsonArray(
             "$STATION_URL?ids=$icao&format=json",
@@ -56,9 +65,11 @@ class MetarProvider : BaseWeatherProvider() {
     }
 
     /**
-     * Ищем станции в расширяющемся квадрате вокруг точки (примерно 50 → 100 → 200 км),
-     * выбираем ближайшую из тех, что передают METAR.
-     */
+    Ищем станции в расширяющемся квадрате вокруг точки (примерно 50 → 100 → 200 км),
+    выбираем ближайшую из тех, что передают METAR.
+    Станции без корректного ICAO-кода пропускаем ДО сравнения расстояний:
+    иначе такая станция «застолбивала» место ближайшей и обрывала поиск.
+    */
     private suspend fun findNearestStation(lat: Double, lon: Double): String? {
         for (radiusDeg in doubleArrayOf(0.5, 1.0, 2.0)) {
             val lat0 = fmt3(lat - radiusDeg)
@@ -80,6 +91,8 @@ class MetarProvider : BaseWeatherProvider() {
                     if (types.optString(j) == "METAR") { hasMetar = true; break }
                 }
                 if (!hasMetar) continue
+                val icao = st.optString("icaoId", "").trim().uppercase()
+                if (!ICAO_REGEX.matches(icao)) continue
                 val sLat = st.optDouble("lat", Double.NaN)
                 val sLon = st.optDouble("lon", Double.NaN)
                 if (sLat.isNaN() || sLon.isNaN()) continue
@@ -88,7 +101,7 @@ class MetarProvider : BaseWeatherProvider() {
                 val dist = dLat * dLat + dLon * dLon
                 if (dist < bestDist) {
                     bestDist = dist
-                    bestIcao = st.optString("icaoId", "").ifEmpty { null }
+                    bestIcao = icao
                 }
             }
             if (bestIcao != null) return bestIcao
@@ -109,12 +122,13 @@ class MetarProvider : BaseWeatherProvider() {
         val windGust = gustKnots?.times(0.514444)
         val windDir = when (val v = m.opt("wdir")) {
             is Number -> v.toInt()
-            else -> 0 // "VRB" (переменный) или нет данных
+            else -> -1 // "VRB" (переменный) или нет данных: прочерк, компас без стрелки
         }
         // Видимость: мили, бывает строка "6+" -> км
         val visibility = m.optDoubleOrNull("visib")?.times(1.60934)
-        // Давление: altim УЖЕ в гПа. Если есть slp (уровень моря) — предпочитаем его.
-        val pressure = m.optDoubleOrNull("slp") ?: m.optDoubleOrNull("altim") ?: 0.0
+        // Давление: altim УЖЕ в гПа и есть почти всегда; slp — запасное.
+        // 0.0 = нет данных: UI показывает прочерк, а не «0 мм рт. ст.».
+        val pressure = m.optDoubleOrNull("altim") ?: m.optDoubleOrNull("slp") ?: 0.0
         val wxString = m.optString("wxString", "")
         val fltCat = m.optString("fltCat", "")
         val clouds = m.optJSONArray("clouds")
