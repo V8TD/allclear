@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 и ниже: настройки (в т.ч. ключ OWM) не уезжают в бэкап. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="allclear_settings.xml" />
+</full-backup-content>
