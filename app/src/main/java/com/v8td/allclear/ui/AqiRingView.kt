@@ -12,11 +12,12 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Кольцо качества воздуха как в WM8: светлая дорожка с разрывом снизу (100°),
- * цветная дуга-указатель. СТЫК: косой прямой срез с обеих сторон + узкий зазор
- * (срезы параллельны, наклон умеренный). Крайние концы скруглены.
- * Внутри: КРУПНЫЕ цифры по центру кольца (чуть выше центра), под ними AQI.
- * Подпись «Индекс качества воздуха» рисуется НЕ здесь, а TextView под кольцом.
+ * Кольцо качества воздуха: светлая дорожка с разрывом снизу (70°, дуга длиннее),
+ * цветная дуга-указатель. СТЫК: косой прямой срез с обеих сторон, ОДИН и тот же
+ * наклон для цвета и для дорожки + узкий зазор. Крайние концы скруглены.
+ * Внутри: крупные цифры по центру (чуть выше центра), под ними AQI.
+ * Подпись «Индекс качества воздуха» — TextView под кольцом (вторая строка
+ * «воздуха» выравнивается адаптером по строке «Единицы:…»).
  * null/0 = данных нет: ровная дорожка + прочерк.
  */
 class AqiRingView @JvmOverloads constructor(
@@ -39,12 +40,12 @@ class AqiRingView @JvmOverloads constructor(
     private var ringColor = 0xFF4CAF50.toInt()
 
     companion object {
-        private const val GAP_DEG = 100f
+        private const val GAP_DEG = 70f
         private const val START_DEG = 90f + GAP_DEG / 2f
         private const val SWEEP_DEG = 360f - GAP_DEG
         private const val END_DEG = START_DEG + SWEEP_DEG
-        /** Наклон косого среза (умеренный, менее крутой). */
-        private const val SKEW_DEG = 3.5f
+        /** Единый наклон косого среза для цвета и дорожки. */
+        private const val SKEW_DEG = 2.5f
     }
 
     init {
@@ -100,7 +101,8 @@ class AqiRingView @JvmOverloads constructor(
             val gapDeg = Math.toDegrees((2.2f * d / r).toDouble()).toFloat()
             val w = end + gapDeg
 
-            // Белая дорожка: косой срез на старте, скруглённый конец справа.
+            // Белая дорожка: косой срез на старте (тот же наклон, что у цвета),
+            // скруглённый конец справа.
             if (w < END_DEG - 1f) {
                 trackPath.reset()
                 trackPath.moveTo(px(w, outerR, cx), py(w, outerR, cy))
@@ -112,7 +114,7 @@ class AqiRingView @JvmOverloads constructor(
                 canvas.drawCircle(px(END_DEG, r, cx), py(END_DEG, r, cy), sw / 2f, trackFill)
             }
 
-            // Цветная дуга: скруглённый старт слева, косой срез на конце.
+            // Цветная дуга: скруглённый старт слева, косой срез на конце (тот же наклон).
             colorFill.color = ringColor
             colorPath.reset()
             colorPath.moveTo(px(START_DEG, outerR, cx), py(START_DEG, outerR, cy))
@@ -124,7 +126,6 @@ class AqiRingView @JvmOverloads constructor(
             canvas.drawCircle(px(START_DEG, r, cx), py(START_DEG, r, cy), sw / 2f, colorFill)
         }
 
-        // Цифры по центру кольца (чуть выше центра), AQI сразу под ними.
         numPaint.color = if (v != null) ringColor else 0xFFECEFF1.toInt()
         canvas.drawText(v?.toString() ?: "—", cx, cy + 11f * d, numPaint)
         canvas.drawText("AQI", cx, cy + 27f * d, labelPaint)
