@@ -23,10 +23,11 @@ import kotlin.math.sin
  * Компас-указатель ветра. Риски ВНУТРИ, буквы СНАРУЖИ (N вверху).
  * 4 стиля указателя (ключ в настройках compass_pointer): nav90 / fletched / tri60 / tri45.
  * Показывает КУДА дует (dir + 180). Цвет = R.color.tile_content (общий с иконками).
- * Оборот ~0.7с при ПОЯВЛЕНИИ в кадре: видимость проверяется слушателем прокрутки
- * (при скролле Android не перерисовывает виды, поэтому проверка внутри onDraw не работала).
- * Ушёл из кадра совсем и вернулся → оборот снова. За экраном не крутится.
+ * Оборот ~0.7с при ПОЯВЛЕНИИ в кадре (≥60%): видимость проверяется слушателем
+ * прокрутки + post, НЕ в onDraw (скролл не перерисовывает виды).
+ * Совсем ушёл (<20%) → взвод снова. За экраном не крутится.
  * Направление оборота — по чёт/нечёт секунде.
+ * При отсоединении снимаем callbacks и слушатель (если наблюдатель ещё жив).
  */
 class CompassView @JvmOverloads constructor(
     context: Context,
@@ -75,7 +76,6 @@ class CompassView @JvmOverloads constructor(
             "c.12.11.28.1.38-.03.08-.11.11-.27.07-.41L12.28 4.74l-.06-.13" +
             "c-.06-.07-.14-.11-.22-.11Z"
 
-        /** Путь + расстояние острия от центра viewBox (для одинакового размера стилей). */
         private fun build(key: String): Pair<Path, Float> {
             val data = when (key) {
                 "fletched" -> FLETCHED
@@ -149,15 +149,14 @@ class CompassView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
-        viewTreeObserver.removeOnScrollChangedListener(scrollListener)
+        removeCallbacks(spinCheck)
+        if (viewTreeObserver.isAlive) {
+            viewTreeObserver.removeOnScrollChangedListener(scrollListener)
+        }
         spinStart = -1L
         super.onDetachedFromWindow()
     }
 
-    /**
-     * Видимость вне onDraw: слушатель прокрутки + post после смены данных/стиля.
-     * В кадре ≥60% и ещё не крутился → оборот. Совсем ушёл (<20%) → взводим снова.
-     */
     private fun maybeSpin() {
         val ok = getGlobalVisibleRect(visRect)
         val h = if (ok) visRect.height() else 0
@@ -170,7 +169,6 @@ class CompassView @JvmOverloads constructor(
         startSpin()
     }
 
-    /** Один оборот: чётная секунда — по часовой, нечётная — против. */
     private fun startSpin() {
         val target = ((dir + 180) % 360).toFloat()
         val clockwise = (SystemClock.uptimeMillis() / 1000L) % 2L == 0L
