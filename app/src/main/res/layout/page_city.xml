@@ -417,7 +417,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:textColor="@color/white_70"
-                        android:textSize="13sp" />
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -427,10 +427,11 @@
                     android:gravity="top"
                     android:orientation="horizontal">
 
-                    <LinearLayout
+                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:layout_marginEnd="16dp"
                         android:orientation="vertical">
 
                         <TextView
@@ -439,7 +440,7 @@
                             android:layout_height="wrap_content"
                             android:background="?attr/selectableItemBackground"
                             android:textColor="@color/white"
-                            android:textSize="20sp" />
+                            android:textSize="22sp" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -576,9 +577,9 @@
 
                     <com.v8td.allclear.ui.AqiRingView
                         android:id="@+id/aqiRing"
-                        android:layout_width="120dp"
-                        android:layout_height="120dp"
-                        android:layout_marginStart="12dp" />
+                        android:layout_width="132dp"
+                        android:layout_height="132dp"
+                        android:layout_marginStart="0dp" />
                 </LinearLayout>
 
                 <TextView
