@@ -50,10 +50,12 @@ data class DailyColumn(
 )
 
 /**
- * База лент WM8. Масштаб 1.25 (заметно крупнее прежнего 1.1) + увеличенные
- * базовые шрифты/иконки. ОБЕ ленты: ровно 5 колонок на экран.
- * Маркер восхода/заката: горизонт + половинка солнца + лучики + треугольник с просветом.
- */
+База лент WM8. Масштаб 1.25 (заметно крупнее прежнего 1.1) + увеличенные
+базовые шрифты/иконки. ОБЕ ленты: ровно 5 колонок на экран.
+Маркер восхода/заката: горизонт + половинка солнца + лучики + треугольник с просветом.
+Комплект 3: кисть зонтика и контур капли создаются один раз (поля класса),
+цикл покачивания продолжается только пока вид показан (isShown).
+*/
 open class StripView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -68,7 +70,6 @@ open class StripView @JvmOverloads constructor(
     protected var columns = 0
     protected open val colW = 58f * d
     protected open val stripH = 150f * d
-
     protected val textSmall = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val textValue = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val textTemp = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -82,6 +83,7 @@ open class StripView @JvmOverloads constructor(
     protected val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val barOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val barFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val umbrellaFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val icons = ArrayList<Drawable?>()
     protected val path = Path()
     protected val markerRect = RectF()
@@ -89,6 +91,7 @@ open class StripView @JvmOverloads constructor(
     protected val glyphRect = RectF()
     protected val barRect = RectF()
     protected val windArrowPath = Path()
+    protected val dropPath = Path()
     private var tDownX = 0f
     private var tDownY = 0f
 
@@ -132,6 +135,7 @@ open class StripView @JvmOverloads constructor(
         barOutlinePaint.color = 0x5578909C
         barFillPaint.style = Paint.Style.FILL
         barFillPaint.color = 0xFF4FC3F7.toInt()
+        umbrellaFillPaint.style = Paint.Style.FILL
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -206,18 +210,16 @@ open class StripView @JvmOverloads constructor(
     }
 
     protected fun drawUmbrella(canvas: Canvas, x: Float, y: Float, r: Float, color: Int) {
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        fill.style = Paint.Style.FILL
-        fill.color = color
+        umbrellaFillPaint.color = color
         glyphRect.set(x - r, y - r, x + r, y + r)
-        canvas.drawArc(glyphRect, 180f, 180f, true, fill)
+        canvas.drawArc(glyphRect, 180f, 180f, true, umbrellaFillPaint)
         glyphPaint.color = color
         canvas.drawLine(x, y, x, y + r * 1.3f, glyphPaint)
         canvas.drawLine(x, y + r * 1.3f, x + r * 0.4f, y + r * 1.3f, glyphPaint)
     }
 
     protected fun drawDrop(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
-        val dropPath = Path()
+        dropPath.reset()
         dropPath.moveTo(x, y - r * 1.2f)
         dropPath.cubicTo(x + r, y - r * 0.2f, x + r, y + r * 0.8f, x, y + r)
         dropPath.cubicTo(x - r, y + r * 0.8f, x - r, y - r * 0.2f, x, y - r * 1.2f)
@@ -295,7 +297,7 @@ open class StripView @JvmOverloads constructor(
         canvas.drawLine(x, y - r - 1f * d, x, y - r - 3.5f * d, markerStrokePaint)
         canvas.drawLine(x - r * 0.7f - 1f * d, y - r * 0.7f - 1f * d,
             x - r * 0.7f - 3f * d, y - r * 0.7f - 3f * d, markerStrokePaint)
-        canvas.drawLine(x + r * 0.7f + 1f * d, y - r * 0.7f - 1f * d,
+        canvas.drawLine(x + r * 0.7f + 1f * d, y - r * 0.7f + 1f * d,
             x + r * 0.7f + 3f * d, y - r * 0.7f - 3f * d, markerStrokePaint)
         val tw = 5f * d
         val th = 6f * d
@@ -330,7 +332,16 @@ class HourlyStripView @JvmOverloads constructor(
     fun setAnimating(on: Boolean) {
         if (on == animating) return
         animating = on
-        if (on) postInvalidateOnAnimation() else invalidate()
+        if (on) {
+            if (isShown) postInvalidateOnAnimation()
+        } else {
+            invalidate()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (animating && isShown) postInvalidateOnAnimation()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -407,7 +418,7 @@ class HourlyStripView @JvmOverloads constructor(
                 canvas.drawText(c.date, x, 222f * d, textSmall)
             }
         }
-        if (animating) postInvalidateOnAnimation()
+        if (animating && isShown) postInvalidateOnAnimation()
     }
 }
 
@@ -427,7 +438,16 @@ class DailyStripView @JvmOverloads constructor(
     fun setAnimating(on: Boolean) {
         if (on == animating) return
         animating = on
-        if (on) postInvalidateOnAnimation() else invalidate()
+        if (on) {
+            if (isShown) postInvalidateOnAnimation()
+        } else {
+            invalidate()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (animating && isShown) postInvalidateOnAnimation()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -491,7 +511,7 @@ class DailyStripView @JvmOverloads constructor(
                 canvas.drawText("—", x, 238f * d, textSmall)
             }
         }
-        if (animating) postInvalidateOnAnimation()
+        if (animating && isShown) postInvalidateOnAnimation()
     }
 }
 
