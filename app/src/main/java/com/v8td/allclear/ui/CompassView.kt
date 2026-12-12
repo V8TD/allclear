@@ -20,15 +20,17 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Компас-указатель ветра. Риски ВНУТРИ, буквы СНАРУЖИ (N вверху).
- * 4 стиля указателя (ключ в настройках compass_pointer): nav90 / fletched / tri60 / tri45.
- * Показывает КУДА дует (dir + 180). Цвет = R.color.tile_content (общий с иконками).
- * Оборот ~0.7с при ПОЯВЛЕНИИ в кадре (≥60%): видимость проверяется слушателем
- * прокрутки + post, НЕ в onDraw (скролл не перерисовывает виды).
- * Совсем ушёл (<20%) → взвод снова. За экраном не крутится.
- * Направление оборота — по чёт/нечёт секунде.
- * При отсоединении снимаем callbacks и слушатель (если наблюдатель ещё жив).
- */
+Компас-указатель ветра. Риски ВНУТРИ, буквы СНАРУЖИ (N вверху).
+4 стиля указателя (ключ в настройках compass_pointer): nav90 / fletched / tri60 / tri45.
+Показывает КУДА дует (dir + 180). Цвет = R.color.tile_content (общий с иконками).
+Оборот ~0.7с при ПОЯВЛЕНИИ в кадре (≥60%): видимость проверяется слушателем
+прокрутки + post, НЕ в onDraw (скролл не перерисовывает виды).
+Совсем ушёл (<20%) → взвод снова. За экраном не крутится.
+Направление оборота — по чёт/нечёт секунде.
+При отсоединении снимаем callbacks и слушатель (если наблюдатель ещё жив).
+Отрицательное направление (-1 = переменный/нет данных): риски и буквы рисуем,
+стрелку НЕ рисуем и оборот не запускаем.
+*/
 class CompassView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -40,10 +42,9 @@ class CompassView @JvmOverloads constructor(
     private val needlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var needlePath: Path = Path()
     private var tipRadius = 7.5f
-    private var dir = 0
+    private var dir = -1
     private var styleKey = "nav90"
     private val labels = arrayOf("N ", "NE ", "E ", "SE ", "S ", "SW ", "W ", "NW ")
-
     private val spinInterpolator = DecelerateInterpolator()
     private var spinStart = -1L
     private var spinFrom = 0f
@@ -170,6 +171,7 @@ class CompassView @JvmOverloads constructor(
     }
 
     private fun startSpin() {
+        if (dir < 0) return // направление неизвестно: стрелки нет, крутить нечего
         val target = ((dir + 180) % 360).toFloat()
         val clockwise = (SystemClock.uptimeMillis() / 1000L) % 2L == 0L
         spinFrom = target + if (clockwise) -360f else 360f
@@ -205,6 +207,8 @@ class CompassView @JvmOverloads constructor(
                 labelPaint
             )
         }
+
+        if (dir < 0) return // прочерк направления: только риски и буквы, без стрелки
 
         var angle = ((dir + 180) % 360).toFloat()
         var spinning = false
