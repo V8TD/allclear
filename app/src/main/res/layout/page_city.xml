@@ -9,16 +9,15 @@
      УМНАЯ ШАПКА: высота растёт под фактический текст+мини-строку при любом шрифте.
      ЛЕНТЫ: по 5 колонок на экран, масштаб +25%.
      РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей (обмен при занятой роли).
-     AQI: карточка ВСЕГДА видна; «Хорошее» и данные слева плотной колонкой,
-     кольцо справа с верхом на уровне строчных букв категории (margin считает адаптер),
-     подпись «Индекс качества воздуха» — внутри разрыва кольца снизу.
+     AQI: карточка ВСЕГДА видна; кольцо 110dp с подписью ПОД ним (как WM8);
+     верх кольца = верхушки букв категории (margin считает адаптер).
+     pageRoot БЕЗ своего фона — иначе он перекрывает полосу-продолжение неба при тяге.
      АСТРОНОМИЯ: слева крупная луна (130dp) с фазой НАД ней;
      справа полукруг солнца с шлейфом света и точками-ограничителями, долгота дня НАД аркой. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pageRoot"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
->
+    android:layout_height="match_parent">
 
     <FrameLayout
         android:id="@+id/headerBlock"
@@ -427,7 +426,7 @@
                     android:gravity="top"
                     android:orientation="horizontal">
 
-                     <LinearLayout
+                    <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -599,6 +598,7 @@
                             android:textColor="@color/white_70"
                             android:textSize="11sp" />
                     </LinearLayout>
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/aqiAttribution"
