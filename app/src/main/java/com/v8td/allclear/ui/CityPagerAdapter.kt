@@ -50,8 +50,8 @@ import kotlin.math.roundToInt
  * РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
  * порядок в card_slots; textAsOf всегда последний.
  * AQI: карточка ВСЕГДА видна; верх кольца = верх содержимого карточки;
- * подпись под кольцом выровнена так, что «воздуха» в одной строке с «Единицы:…»;
- * тап по кольцу/категории/подписи = легенда шкалы (цветные квадратики + белый текст).
+ * подпись под кольцом: ВТОРАЯ строка («воздуха») ровно на базовой линии «Единицы:…»
+ * (выравнивание по экранным координатам); тап по кольцу/категории/подписи = легенда.
  */
 class CityPagerAdapter(
     private val context: Context
@@ -250,6 +250,8 @@ class CityPagerAdapter(
         private var statusInset = 0
         private var astronomyWasVisible = false
         private val visibleRect = Rect()
+        private val locA = IntArray(2)
+        private val locB = IntArray(2)
         private val miniTiles = arrayOf(
             binding.miniTile0, binding.miniTile1, binding.miniTile2, binding.miniTile3
         )
@@ -394,9 +396,10 @@ class CityPagerAdapter(
         }
 
         /**
-         * Кольцо: верх колонки = верх содержимого карточки (красная черта).
-         * Подпись под кольцом: вторая строка («воздуха») ровно на базовой линии
-         * строки «Единицы:…». Считается по реальным layout, не на глаз.
+         * Кольцо: верх колонки = верх содержимого карточки.
+         * Подпись: ВТОРАЯ строка («воздуха») садится ровно на базовую линию
+         * строки «Единицы:…». Выравнивание по ЭКРАННЫМ координатам (delta),
+         * поэтому не зависит от отступов и порядка layout.
          */
         private fun alignAqiColumn() {
             val b = binding
@@ -409,14 +412,14 @@ class CityPagerAdapter(
             val layout = cap.layout ?: return
             if (layout.lineCount < 2) return
             val units = b.aqiUnits
-            val ringH = b.aqiRing.height
-            if (units.height == 0 || cap.height == 0 || ringH == 0) return
-            val target = units.top + units.baseline - ringH - layout.getLineBaseline(1)
+            if (units.height == 0 || cap.height == 0) return
+            units.getLocationInWindow(locA)
+            cap.getLocationInWindow(locB)
+            val delta = (locA[1] + units.baseline) - (locB[1] + layout.getLineBaseline(1))
+            if (delta == 0) return
             val lp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
-            if (lp.topMargin != target) {
-                lp.topMargin = target
-                cap.layoutParams = lp
-            }
+            lp.topMargin += delta
+            cap.layoutParams = lp
         }
 
         /** Цветной квадратик для легенды (скруглённый, размер в px). */
