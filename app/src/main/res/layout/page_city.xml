@@ -575,12 +575,30 @@
                             android:textSize="13sp" />
                     </LinearLayout>
 
-                    <com.v8td.allclear.ui.AqiRingView
-                        android:id="@+id/aqiRing"
-                        android:layout_width="132dp"
-                        android:layout_height="132dp"
-                        android:layout_marginStart="0dp" />
-                </LinearLayout>
+                    <LinearLayout
+                        android:id="@+id/aqiRingColumn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="0dp"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical">
+
+                        <com.v8td.allclear.ui.AqiRingView
+                            android:id="@+id/aqiRing"
+                            android:layout_width="110dp"
+                            android:layout_height="110dp" />
+
+                        <TextView
+                            android:id="@+id/aqiRingCaption"
+                            android:layout_width="110dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center"
+                            android:text="@string/aqi_ring_caption"
+                            android:textColor="@color/white_70"
+                            android:textSize="11sp" />
+                    </LinearLayout>
 
                 <TextView
                     android:id="@+id/aqiAttribution"
