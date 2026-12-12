@@ -386,6 +386,7 @@ class CityPagerAdapter(
             val click = View.OnClickListener { showAqiScale() }
             binding.aqiRing.setOnClickListener(click)
             binding.aqiCategory.setOnClickListener(click)
+            binding.aqiRingCaption.setOnClickListener(click)
             binding.aqiRing.contentDescription = context.getString(R.string.aqi_scale_title)
         }
 
@@ -394,16 +395,17 @@ class CityPagerAdapter(
          * Считается по реальному шрифту (высота строчной «о» и базовая линия),
          * поэтому работает при любом системном шрифте и размере.
          */
-        private fun alignRingToCategory() {
+                private fun alignRingToCategory() {
             val tv = binding.aqiCategory
             if (tv.height == 0 || tv.text.isNullOrEmpty()) return
-            tv.paint.getTextBounds("о", 0, 1, textBounds)
-            val xHeight = -textBounds.top
-            val target = (tv.baseline - xHeight).coerceAtLeast(0)
-            val lp = binding.aqiRing.layoutParams as? LinearLayout.LayoutParams ?: return
+            tv.paint.getTextBounds("Х", 0, 1, textBounds)
+            val capTop = -textBounds.top
+            val dens = context.resources.displayMetrics.density
+            val target = (tv.baseline - capTop - (2f * dens).toInt()).coerceAtLeast(0)
+            val lp = binding.aqiRingColumn.layoutParams as? LinearLayout.LayoutParams ?: return
             if (lp.topMargin != target) {
                 lp.topMargin = target
-                binding.aqiRing.layoutParams = lp
+                binding.aqiRingColumn.layoutParams = lp
             }
         }
 
