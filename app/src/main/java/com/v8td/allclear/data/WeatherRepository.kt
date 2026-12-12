@@ -20,9 +20,9 @@ data class WeatherResult(
  * MET Norway в фоне автоматически заменяется на Open-Meteo (правила API).
  * METAR не даёт прогноз — прогноз долистывается от Open-Meteo.
  * Резервная цепочка: выбранный → Open-Meteo → MET Norway.
- * Пустого экрана из-за отказа одного источника не будет.
- * AQI: после успешной погоды отдельный запрос качества воздуха;
- * отказ AQI НЕ ломает погоду (карточка просто скрывается). В кэш AQI не пишется.
+ * AQI: после успешной погоды отдельный запрос; сохраняется в кэш вместе с погодой,
+ * поэтому карточка качества воздуха не пустеет при возврате из кэша.
+ * Держим applicationContext (репозиторий живёт дольше Activity).
  */
 class WeatherRepository(context: Context) {
 
@@ -33,19 +33,20 @@ class WeatherRepository(context: Context) {
         const val PROVIDER_OWM = "owm"
     }
 
-    private val settings = AppSettings(context)
-    private val cache = WeatherCache(context)
+    private val appContext = context.applicationContext
+    private val settings = AppSettings(appContext)
+    private val cache = WeatherCache(appContext)
 
     fun getSelectedProviderId(): String = settings.providerId
     fun setSelectedProvider(providerId: String) { settings.providerId = providerId }
     fun setOwmApiKey(key: String) { settings.owmApiKey = key }
     fun getOwmApiKey(): String = settings.owmApiKey
 
-    /** Смена аэродрома: сбрасываем кэш, чтобы не показывать старый аэропорт 30 минут. */
+    /** Смена аэродрома: сбрасываем ТОЛЬКО кэш METAR, остальные города не трогаем. */
     suspend fun setMetarIcao(icao: String) {
         val old = settings.metarIcao
         settings.metarIcao = icao
-        if (!old.equals(icao, ignoreCase = true)) clearCache()
+        if (!old.equals(icao, ignoreCase = true)) cache.clearProvider(PROVIDER_METAR)
     }
 
     fun getMetarIcao(): String = settings.metarIcao
@@ -94,7 +95,7 @@ class WeatherRepository(context: Context) {
             if (id == PROVIDER_OWM && getOwmApiKey().isBlank()) continue
             val data = fetchFromNetwork(id, lat, lon)
             if (data != null) {
-                // AQI отдельным запросом; null = карточка скрыта, погода не страдает.
+                // AQI отдельным запросом; null = карточка с прочерками, погода не страдает.
                 val aqi = AirQualityProvider().getAirQuality(lat, lon)
                 val full = if (aqi != null) data.copy(airQuality = aqi) else data
                 cache.save(effectiveId, lat, lon, full)
