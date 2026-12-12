@@ -13,11 +13,12 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * Форматирование значений погоды для UI.
- * Единицы хранятся в том же файле настроек ("allclear_settings"):
- * температура °C/°F, ветер м/с или км/ч, давление мм рт. ст. или гПа.
- * По умолчанию: °C, м/с, мм рт. ст. (как принято в России).
- */
+Форматирование значений погоды для UI.
+Единицы хранятся в том же файле настроек ("allclear_settings"):
+температура °C/°F, ветер м/с или км/ч, давление мм рт. ст. или гПа.
+По умолчанию: °C, м/с, мм рт. ст. (как принято в России).
+Направление ветра: отрицательное значение (-1) = неизвестно/переменное → прочерк.
+*/
 object WeatherFormat {
 
     const val KEY_TEMP_UNIT = "unit_temperature"     // "c" | "f"
@@ -73,8 +74,9 @@ object WeatherFormat {
         }
     }
 
-    /** Направление буквами: С, СВ, В, ... */
+    /** Направление буквами: С, СВ, В, ... Отрицательное значение = неизвестно → прочерк. */
     fun windDirection(context: Context, degrees: Int): String {
+        if (degrees < 0) return DASH
         val dirs = intArrayOf(
             R.string.wind_dir_n, R.string.wind_dir_ne, R.string.wind_dir_e, R.string.wind_dir_se,
             R.string.wind_dir_s, R.string.wind_dir_sw, R.string.wind_dir_w, R.string.wind_dir_nw
@@ -83,7 +85,7 @@ object WeatherFormat {
         return context.getString(dirs[index])
     }
 
-    /** "ЮВ 3 м/с" — компактно для верхней строки. */
+    /** "ЮВ 3 м/с" — компактно для верхней строки. Неизвестное направление → "— 3 м/с". */
     fun windCompact(context: Context, ms: Double?, degrees: Int): String {
         val speed = wind(context, ms)
         if (speed == DASH) return DASH
@@ -92,7 +94,7 @@ object WeatherFormat {
 
     // --- Давление ---
 
-    /** "770 мм рт. ст." или "1027 гПа" */
+    /** "770 мм рт. ст." или "1027 гПа". null/0/отрицательное = нет данных → прочерк. */
     fun pressure(context: Context, hpa: Double?): String {
         if (hpa == null || hpa.isNaN() || hpa <= 0.0) return DASH
         return if (pressureUnit(context) == "hpa") {
@@ -185,9 +187,12 @@ object WeatherFormat {
 
     /** Известное новолуние: 6 января 2000, 18:14 UTC. */
     private const val KNOWN_NEW_MOON_MS = 947_182_440_000.0
+
     /** Синодический месяц (период смены фаз), в сутках. */
     private const val SYNODIC_MONTH_DAYS = 29.530588853
+
     private const val DAY_MS = 86_400_000.0
+
     /** Границы восьми фаз по возрасту луны в сутках (равные секторы с округлением). */
     private const val PHASE_NEW_END = 1.84566
     private const val PHASE_WAXING_CRESCENT_END = 5.53699
@@ -199,10 +204,10 @@ object WeatherFormat {
     private const val PHASE_WANING_CRESCENT_END = 27.68493
 
     /**
-     * Фаза луны 0..7: 0 новолуние, 1 растущий серп, 2 первая четверть,
-     * 3 растущая выпуклая, 4 полнолуние, 5 убывающая выпуклая,
-     * 6 последняя четверть, 7 убывающий серп. Точность ~1 день.
-     */
+    Фаза луны 0..7: 0 новолуние, 1 растущий серп, 2 первая четверть,
+    3 растущая выпуклая, 4 полнолуние, 5 убывающая выпуклая,
+    6 последняя четверть, 7 убывающий серп. Точность ~1 день.
+    */
     fun moonPhaseIndex(timeMs: Long = System.currentTimeMillis()): Int {
         val age = moonAgeFraction(timeMs) * SYNODIC_MONTH_DAYS
         return when {
