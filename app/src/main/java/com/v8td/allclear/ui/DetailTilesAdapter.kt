@@ -29,14 +29,16 @@ import java.util.TimeZone
 import kotlin.math.roundToInt
 
 /**
- * Плитки «Подробности» (сетка 2 колонки).
- * ВЕТЕР — первая, на всю ширину: компас слева, квадрат направления по центру двух строк,
- * значение в ДВЕ строки одинаковым шрифтом: «Скорость xx м/с» / «Порывы yy м/с».
- * Подпись «Ветер» — по центру свободной середины (без растягивания).
- * ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню указателей (иконки, непрозрачный фон).
- * ДЛИТЕЛЬНОЕ НАЖАТИЕ на остальные = обмен местами.
- * Тинт иконок — явно из R.color.tile_content (общий с компасом).
- */
+Плитки «Подробности» (сетка 2 колонки).
+ВЕТЕР — первая, на всю ширину: компас слева, квадрат направления по центру двух строк,
+значение в ДВЕ строки одинаковым шрифтом: «Скорость xx м/с» / «Порывы yy м/с».
+Подпись «Ветер» — по центру свободной середины (без растягивания).
+ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню указателей (иконки, непрозрачный фон).
+ДЛИТЕЛЬНОЕ НАЖАТИЕ на остальные = обмен местами.
+Тинт иконок — явно из R.color.tile_content (общий с компасом).
+Направление -1 (переменный/нет данных) = прочерк в квадрате, компас без стрелки.
+Давление 0/отрицательное = прочерк, а не «0 мм рт. ст.».
+*/
 class DetailTilesAdapter(private val context: Context) :
     RecyclerView.Adapter<DetailTilesAdapter.Holder>() {
 
@@ -113,8 +115,9 @@ class DetailTilesAdapter(private val context: Context) :
         else -> R.drawable.ic_tile_wind
     }
 
-    /** Давление: число крупно (≈23sp), единица второй строкой (≈13sp) — без многоточия. */
+    /** Давление: число крупно (≈23sp), единица второй строкой (≈13sp). Нет данных → прочерк. */
     private fun pressureValue(hpa: Double): CharSequence {
+        if (hpa.isNaN() || hpa <= 0.0) return dash()
         val mm = (hpa * 0.750062).roundToInt()
         val sb = SpannableStringBuilder("$mm")
         sb.setSpan(RelativeSizeSpan(1.3f), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -124,7 +127,7 @@ class DetailTilesAdapter(private val context: Context) :
         return sb
     }
 
-    /** Буквы направления для квадрата («СВ», «З»…). */
+    /** Буквы направления для квадрата («СВ», «З»…). Неизвестно → прочерк. */
     private fun dirToken(d: WeatherData): String {
         val compact = WeatherFormat.windCompact(context, d.windSpeed, d.windDirection)
         val sp = compact.indexOf(' ')
@@ -285,7 +288,7 @@ class DetailTilesAdapter(private val context: Context) :
         ImageViewCompat.setImageTintList(holder.binding.tileIcon, iconTint)
         if (position == 0) {
             holder.binding.tileCompass.visibility = View.VISIBLE
-            holder.binding.tileCompass.setDirection(lastData?.windDirection ?: 0)
+            holder.binding.tileCompass.setDirection(lastData?.windDirection ?: -1)
         } else {
             holder.binding.tileCompass.visibility = View.GONE
         }
