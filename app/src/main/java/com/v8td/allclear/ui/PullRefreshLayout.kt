@@ -3,9 +3,11 @@ package com.v8td.allclear.ui
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
@@ -26,27 +28,17 @@ import kotlin.math.min
 /**
  * Потягиватель обновления в стиле WM8 / Telegram. ДВА СЛОЯ, ДВА РЕЖИМА ТЯГИ.
  * Режим зависит от ТОЧКИ НАЧАЛА жеста:
- *  - начали ПО ПЛАШКАМ (ниже сцены): едет и тянется ВСЯ конструкция;
- *  - начали ПО СЦЕНЕ: сцена едет ВНИЗ ОТНОСИТЕЛЬНО плашек (плашки держит
- *    нижний упор), сцена уезжает ПОД колоду, сверху обнажается полоса.
+ *   начали ПО ПЛАШКАМ (ниже сцены): едет и тянется ВСЯ конструкция;
+ *   начали ПО СЦЕНЕ: сцена едет ВНИЗ ОТНОСИТЕЛЬНО плашек (плашки держит
+ *   нижний упор), сцена уезжает ПОД колоду, сверху обнажается полоса.
  * ПОЛОСА-ПРОДОЛЖЕНИЕ НЕБА рисуется СТРОГО ПОЗАДИ детей (до super.dispatchDraw):
  * она видна ТОЛЬКО в обнажённом зазоре и НИКОГДА не лежит пластом поверх
- * сцены/карточек — поэтому никакой «тени» сверху при обновлении и закрытии.
- * Цвет полосы = точный цвет верха неба сцены (без затемнения, без шва);
- * ночью в зазоре — несколько тех же звёзд.
- * КАПСУЛА ФИКСИРОВАННОЙ ШИРИНЫ (по самой длинной из четырёх надписей),
- * выезжает из-за верхней кромки телефона вместе с тягой и уезжает за кромку
- * при закрытии — размер не прыгает от сообщения к сообщению.
- * Внутри капсулы: каскад шевронов при тяге / кометное кольцо при обновлении /
- * кольцо с галочкой по завершении + надпись.
- * За порогом — обновление в обоих режимах.
- * Отпустил ниже порога — пружина назад; выше — контент плавно возвращается
- * отдельной анимацией, полоса остаётся сверху поверх сцены.
- * Завершение — 1.2 с «Обновлено только что», полоса уезжает.
- * Кадры перерисовки — только в stateRefresh и только когда окно видимо.
- * Внутри должен лежать ровно один ребёнок — ViewPager2.
+ * сцены/карточек. Полоса = ГРАДИЕНТ-продолжение неба (к верхнему краю чуть
+ * темнее, к шву — точный цвет верха сцены), ночью плюс те же звёзды.
+ * Страница (pageRoot) БЕЗ своего фона — иначе она перекрывает полосу в режиме сцены.
+ * КАПСУЛА ФИКСИРОВАННОЙ ШИРИНЫ выезжает из-за кромки и уезжает при закрытии.
  * Защита от зависания полосы: касание во время «готово» уводит полосу плавно.
- * topInset — высота строки состояния: в покое обновления капсула стоит ниже иконок.
+ * topInset — высота строки состояния.
  */
 class PullRefreshLayout @JvmOverloads constructor(
     context: Context,
@@ -64,6 +56,7 @@ class PullRefreshLayout @JvmOverloads constructor(
     private val barH: Float get() = barHBase + topInset
     private val threshold = 72f * density
     private val maxShift = 120f * density
+
     // Растяжение при потягивании: плашки заметнее, сцена мягче.
     private val cardsStretch = 0.035f
     private val sceneStretch = 0.02f
@@ -72,15 +65,15 @@ class PullRefreshLayout @JvmOverloads constructor(
     private val statePull = 1
     private val stateRefresh = 2
     private val stateDone = 3
-    private var state = stateIdle
 
+    private var state = stateIdle
     private var downX = 0f
     private var downY = 0f
     private var pulling = false
     private var thresholdCrossed = false
-    private var pullWhole = true   // true = тянем всю конструкцию (начали по плашкам)
-    private var shift = 0f        // высота полосы
-    private var childShift = 0f   // сдвиг (отдельная анимация)
+    private var pullWhole = true
+    private var shift = 0f
+    private var childShift = 0f
     private var windowVisible = true
     private var closePosted = false
     private var animator: ValueAnimator? = null
@@ -95,7 +88,9 @@ class PullRefreshLayout @JvmOverloads constructor(
         animateShift(0f, overshoot = false)
     }
 
-    private val skyExtPaint = Paint()         // продолжение неба: ТОТ ЖЕ цвет, позади детей
+    private val skyExtPaint = Paint()
+    private var skyShader: LinearGradient? = null
+    private var skyShaderKey = ""
     private val chevPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val capFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -108,13 +103,12 @@ class PullRefreshLayout @JvmOverloads constructor(
     private val capRect = RectF()
     private val ringRect = RectF()
 
-    // Геометрия матовой капсулы ФИКСИРОВАННОЙ ширины.
     private val capH = 34f * density
     private val capPad = 14f * density
     private val iconBox = 22f * density
     private val iconGap = 8f * density
     private val capGap = 10f * density
-    private var capTextW = 0f     // максимум из четырёх надписей (считается один раз)
+    private var capTextW = 0f
 
     init {
         chevPaint.style = Paint.Style.STROKE
@@ -125,7 +119,7 @@ class PullRefreshLayout @JvmOverloads constructor(
         labelPaint.textSize = 11f * density
         labelPaint.textAlign = Paint.Align.LEFT
         labelPaint.color = 0xFFECEFF1.toInt()
-        capFillPaint.color = 0x2EFFFFFF   // матовое светлое стекло
+        capFillPaint.color = 0x2EFFFFFF
         capStrokePaint.style = Paint.Style.STROKE
         capStrokePaint.strokeWidth = 1f * density
         capStrokePaint.color = 0x55FFFFFF
@@ -138,7 +132,6 @@ class PullRefreshLayout @JvmOverloads constructor(
         markPaint.strokeCap = Paint.Cap.ROUND
         markPaint.strokeJoin = Paint.Join.ROUND
         markPaint.color = 0xFFECEFF1.toInt()
-        // Фиксированная ширина капсулы = самая длинная надпись из всех состояний.
         capTextW = max(
             max(
                 labelPaint.measureText(context.getString(R.string.refresh_pull)),
@@ -180,11 +173,6 @@ class PullRefreshLayout @JvmOverloads constructor(
         return maxShift * (1f - 1f / (1f + t / maxShift))
     }
 
-    /**
-     * Слои текущей страницы + РЕЖИМ тяги по точке начала жеста:
-     * начали выше низа сцены (по сцене) → относительный сдвиг сцены;
-     * начали ниже (по плашкам) → вся конструкция.
-     */
     private fun resolveTargets() {
         val vp = getChildAt(0) as? ViewPager2 ?: return
         val rv = vp.getChildAt(0) as? RecyclerView ?: return
@@ -205,7 +193,6 @@ class PullRefreshLayout @JvmOverloads constructor(
                 downY = ev.y
                 pulling = false
                 if (state == stateDone) {
-                    // Касание во время «готово»: не бросаем полосу, а плавно уводим.
                     removeCallbacks(closeRunnable)
                     closePosted = false
                     state = stateIdle
@@ -273,10 +260,6 @@ class PullRefreshLayout @JvmOverloads constructor(
         return super.onTouchEvent(ev)
     }
 
-    /**
-     * ПОРЯДОК СЛОЁВ: сначала продолжение неба (ПОЗАДИ детей), затем дети,
-     * затем капсула (поверх). Полоса не может накрыть сцену или карточки.
-     */
     override fun dispatchDraw(canvas: Canvas) {
         drawSkyExtension(canvas)
         super.dispatchDraw(canvas)
@@ -284,15 +267,33 @@ class PullRefreshLayout @JvmOverloads constructor(
         if (state == stateRefresh && windowVisible) postInvalidateOnAnimation()
     }
 
-    /** Продолжение неба в обнажённом зазоре — ПОЗАДИ детей, без затемнения. */
+    /** Градиент-продолжение неба в обнажённом зазоре — ПОЗАДИ детей. */
     private fun drawSkyExtension(canvas: Canvas) {
         if (shift <= 2f * density && state == stateIdle) return
         val sceneView = pullSceneView ?: return
-        skyExtPaint.color = sceneView.skyTopColor()
+        val color = sceneView.skyTopColor()
+        val key = "${shift.toInt()}|$color"
+        if (key != skyShaderKey || skyShader == null) {
+            skyShaderKey = key
+            skyShader = LinearGradient(
+                0f, 0f, 0f, max(shift, 1f),
+                darker(color, 0.82f), color, Shader.TileMode.CLAMP
+            )
+        }
+        skyExtPaint.shader = skyShader
         skyRect.set(0f, 0f, width.toFloat(), shift)
         canvas.drawRect(skyRect, skyExtPaint)
         // Ночью — несколько тех же звёзд в зазоре; днём ничего лишнего.
         sceneView.drawExtensionStars(canvas, width.toFloat(), shift)
+    }
+
+    /** Тот же цвет чуть темнее — верхняя кромка продолжения неба. */
+    private fun darker(c: Int, f: Float): Int {
+        val a = c ushr 24
+        val r = ((c shr 16 and 255) * f).toInt()
+        val g = ((c shr 8 and 255) * f).toInt()
+        val b = ((c and 255) * f).toInt()
+        return (a shl 24) or (r shl 16) or (g shl 8) or b
     }
 
     /** Матовая капсула фиксированной ширины, выезжающая из-за кромки. */
@@ -307,7 +308,6 @@ class PullRefreshLayout @JvmOverloads constructor(
                 if (thresholdCrossed) R.string.refresh_release else R.string.refresh_pull
             )
         }
-        // Ширина НЕ зависит от текущей надписи — только от максимума (init).
         val capW = capPad * 2f + iconBox + iconGap + capTextW
         val capTop = shift - capH - capGap
         val left = cx - capW / 2f
@@ -329,7 +329,6 @@ class PullRefreshLayout @JvmOverloads constructor(
                 canvas.drawPath(markPath, markPaint)
             }
             stateRefresh -> {
-                // Кометное кольцо: 24 сегмента с затухающим хвостом.
                 val rot = (t * 320f) % 360f
                 ringRect.set(ix - 8f * density, iy - 8f * density, ix + 8f * density, iy + 8f * density)
                 for (s in 0..23) {
@@ -367,11 +366,6 @@ class PullRefreshLayout @JvmOverloads constructor(
         canvas.drawPath(chevPath, chevPaint)
     }
 
-    /**
-     * ДВА РЕЖИМА: pullWhole — едет вся конструкция (ребёнок) + растяжение
-     * обоих слоёв; иначе — сцена едет относительно плашек (плашки на месте).
-     * Только translation и scale, без пересчёта разметки.
-     */
     private fun applyChild() {
         val child = getChildAt(0) ?: return
         val t = (childShift / maxShift).coerceIn(0f, 1f)
@@ -386,15 +380,14 @@ class PullRefreshLayout @JvmOverloads constructor(
                 scene.translationY = childShift
             }
             if (scene.pivotY != 0f) scene.pivotY = 0f
-            scene.scaleY = 1f + sceneStretch * t
+            scene.scaleY = (1f + sceneStretch * t).coerceAtLeast(0f)
             if (cards.pivotY != 0f) cards.pivotY = 0f
             cards.translationY = 0f
-            cards.scaleY = 1f + cardsStretch * t
+            cards.scaleY = (1f + cardsStretch * t).coerceAtLeast(0f)
         } else {
-            // Страховка: слои не найдены — тянем ребёнка целиком, как раньше.
             child.translationY = childShift
             if (child.pivotY != 0f) child.pivotY = 0f
-            child.scaleY = 1f + sceneStretch * t
+            child.scaleY = (1f + sceneStretch * t).coerceAtLeast(0f)
         }
     }
 
@@ -432,8 +425,6 @@ class PullRefreshLayout @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        // Возврат окна: восстанавливаем потерянный таймер скрытия
-        // и доводим до нуля любую зависшую полосу в покое.
         if (state == stateDone && !closePosted) {
             postDelayed(closeRunnable, 1200L)
             closePosted = true
@@ -449,6 +440,8 @@ class PullRefreshLayout @JvmOverloads constructor(
         childAnimator = null
         removeCallbacks(closeRunnable)
         closePosted = false
+        skyShader = null
+        skyShaderKey = ""
         super.onDetachedFromWindow()
     }
 }
