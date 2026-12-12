@@ -902,7 +902,7 @@ class CityPagerAdapter(
                 if (data.observationTime > 0) data.observationTime else System.currentTimeMillis()
             )
             applyMini(data)
-            b.sceneView.setWeather(data.conditionCode, day, data.windSpeed, data.windDirection)
+            b.sceneView.setWeather(data.conditionCode, day, data.windSpeed, data.windDirection.takeIf { it >= 0 } ?: 0)
             b.hourlyStrip.setData(buildHourlyColumns(data))
             b.dailyStrip.setData(data.dailyForecast.map { d ->
                 DailyColumn(
