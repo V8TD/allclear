@@ -7,13 +7,19 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Кэш погоды; БЛОК C: ветер/мм; ПЛИТКИ +5: пояс/высота; СУТКИ+: восход/закат по дням. */
+/**
+ * Кэш погоды; БЛОК C: ветер/мм; ПЛИТКИ +5: пояс/высота; СУТКИ+: восход/закат по дням.
+ * AQI теперь сохраняется вместе с погодой (карточка не пустеет при возврате из кэша).
+ * Версия схемы: старые файлы без версии инвалидируются, а не ломают чтение.
+ */
 class WeatherCache(private val context: Context) {
 
     companion object {
         private const val CACHE_DIR = "weather_cache"
         private const val KEY_TIMESTAMP = "_cache_timestamp"
         private const val KEY_DATA = "_cache_data"
+        private const val KEY_SCHEMA = "_schema_version"
+        private const val SCHEMA_VERSION = 2
         const val MAX_CACHE_AGE_MS = 30 * 60 * 1000L
         const val STALE_CACHE_AGE_MS = 6 * 60 * 60 * 1000L
     }
@@ -33,6 +39,7 @@ class WeatherCache(private val context: Context) {
             try {
                 val wrapper = JSONObject().apply {
                     put(KEY_TIMESTAMP, System.currentTimeMillis())
+                    put(KEY_SCHEMA, SCHEMA_VERSION)
                     put(KEY_DATA, toJson(data))
                 }
                 cacheFile(providerName, lat, lon).writeText(wrapper.toString())
@@ -51,6 +58,7 @@ class WeatherCache(private val context: Context) {
                 val file = cacheFile(providerName, lat, lon)
                 if (!file.exists()) return@withContext null
                 val wrapper = JSONObject(file.readText())
+                if (wrapper.optInt(KEY_SCHEMA, 1) != SCHEMA_VERSION) return@withContext null
                 val age = System.currentTimeMillis() - wrapper.getLong(KEY_TIMESTAMP)
                 if (age > maxAgeMs || age < 0) return@withContext null
                 fromJson(wrapper.getJSONObject(KEY_DATA))
@@ -108,6 +116,18 @@ class WeatherCache(private val context: Context) {
         put("observationTime", d.observationTime)
         put("utcOffsetSeconds", d.utcOffsetSeconds ?: JSONObject.NULL)
         put("elevationMeters", d.elevationMeters ?: JSONObject.NULL)
+        put("airQuality", d.airQuality?.let { a ->
+            JSONObject().apply {
+                put("usAqi", a.usAqi)
+                put("pm25", a.pm25 ?: JSONObject.NULL)
+                put("pm10", a.pm10 ?: JSONObject.NULL)
+                put("no2", a.no2 ?: JSONObject.NULL)
+                put("so2", a.so2 ?: JSONObject.NULL)
+                put("co", a.co ?: JSONObject.NULL)
+                put("o3", a.o3 ?: JSONObject.NULL)
+                put("time", a.time)
+            }
+        } ?: JSONObject.NULL)
         put("dailyForecast", JSONArray().apply {
             d.dailyForecast.forEach { f ->
                 put(JSONObject().apply {
@@ -179,6 +199,18 @@ class WeatherCache(private val context: Context) {
                 )
             }
         }
+        val airQuality = j.optJSONObject("airQuality")?.let { a ->
+            AirQualityData(
+                usAqi = a.getInt("usAqi"),
+                pm25 = nullableDouble(a, "pm25"),
+                pm10 = nullableDouble(a, "pm10"),
+                no2 = nullableDouble(a, "no2"),
+                so2 = nullableDouble(a, "so2"),
+                co = nullableDouble(a, "co"),
+                o3 = nullableDouble(a, "o3"),
+                time = a.optLong("time", 0L)
+            )
+        }
         return WeatherData(
             temperature = j.getDouble("temperature"),
             feelsLike = j.getDouble("feelsLike"),
@@ -199,7 +231,8 @@ class WeatherCache(private val context: Context) {
             dailyForecast = daily,
             hourlyForecast = hourly,
             utcOffsetSeconds = nullableIntRaw(j, "utcOffsetSeconds"),
-            elevationMeters = nullableDouble(j, "elevationMeters")
+            elevationMeters = nullableDouble(j, "elevationMeters"),
+            airQuality = airQuality
         )
     }
 
