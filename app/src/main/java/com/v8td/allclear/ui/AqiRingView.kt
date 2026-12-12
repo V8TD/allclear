@@ -14,8 +14,8 @@ import kotlin.math.sin
 /**
  * Кольцо качества воздуха как в WM8: светлая дорожка с разрывом снизу (100°),
  * цветная дуга-указатель. СТЫК: косой прямой срез с обеих сторон + узкий зазор
- * (срезы параллельны). Крайние концы (низ-лево у цвета, низ-право у дорожки) скруглены.
- * Внутри: число по центру чуть ниже середины, под ним AQI.
+ * (срезы параллельны, наклон умеренный). Крайние концы скруглены.
+ * Внутри: КРУПНЫЕ цифры по центру кольца (чуть выше центра), под ними AQI.
  * Подпись «Индекс качества воздуха» рисуется НЕ здесь, а TextView под кольцом.
  * null/0 = данных нет: ровная дорожка + прочерк.
  */
@@ -43,8 +43,8 @@ class AqiRingView @JvmOverloads constructor(
         private const val START_DEG = 90f + GAP_DEG / 2f
         private const val SWEEP_DEG = 360f - GAP_DEG
         private const val END_DEG = START_DEG + SWEEP_DEG
-        /** Наклон косого среза (внутренний край отстаёт от наружного). */
-        private const val SKEW_DEG = 7f
+        /** Наклон косого среза (умеренный, менее крутой). */
+        private const val SKEW_DEG = 3.5f
     }
 
     init {
@@ -55,7 +55,7 @@ class AqiRingView @JvmOverloads constructor(
         trackFill.style = Paint.Style.FILL
         trackFill.color = 0xB3FFFFFF.toInt()
         colorFill.style = Paint.Style.FILL
-        numPaint.textSize = 30f * d
+        numPaint.textSize = 36f * d
         numPaint.textAlign = Paint.Align.CENTER
         labelPaint.textSize = 9.5f * d
         labelPaint.textAlign = Paint.Align.CENTER
@@ -124,9 +124,9 @@ class AqiRingView @JvmOverloads constructor(
             canvas.drawCircle(px(START_DEG, r, cx), py(START_DEG, r, cy), sw / 2f, colorFill)
         }
 
-        // Как в WM8: число по центру чуть ниже середины, AQI сразу под ним.
+        // Цифры по центру кольца (чуть выше центра), AQI сразу под ними.
         numPaint.color = if (v != null) ringColor else 0xFFECEFF1.toInt()
-        canvas.drawText(v?.toString() ?: "—", cx, cy + 15f * d, numPaint)
-        canvas.drawText("AQI", cx, cy + 31f * d, labelPaint)
+        canvas.drawText(v?.toString() ?: "—", cx, cy + 11f * d, numPaint)
+        canvas.drawText("AQI", cx, cy + 27f * d, labelPaint)
     }
 }
