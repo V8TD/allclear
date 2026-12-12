@@ -12,14 +12,17 @@ import kotlinx.coroutines.delay
 import java.util.Calendar
 
 /**
- * Фоновое обновление погоды (WorkManager, период ~60 мин).
- * Соблюдает тихие часы и режим «только Wi-Fi».
- * MET Norway в фоне репозиторий сам заменяет на Open-Meteo.
- *
- * Обновляет ВСЕ сохранённые города (включая ручные), а не только авто-город:
- * иначе при выключенном автоопределении фон всегда пропускал работу.
- * Между городами пауза 1.2 с — вежливая нагрузка на API.
- */
+Фоновое обновление погоды (WorkManager, период ~60 мин).
+Соблюдает тихие часы и режим «только Wi-Fi».
+Тихие часы проверяются ПЕРЕД КАЖДЫМ городом: если ночь наступила уже во время
+работы, оставшиеся города не трогаем.
+MET Norway в фоне репозиторий сам заменяет на Open-Meteo.
+Обновляет ВСЕ сохранённые города (включая ручные), а не только авто-город:
+иначе при выключенном автоопределении фон всегда пропускал работу.
+Между городами пауза 1.2 с — вежливая нагрузка на API.
+Частичный успех (обновилась хотя бы часть городов) считаем успехом:
+система не наказывает приложение и не отключает фоновые обновления.
+*/
 class WeatherUpdateWorker(
     appContext: Context,
     params: WorkerParameters
@@ -32,28 +35,24 @@ class WeatherUpdateWorker(
 
     override suspend fun doWork(): Result {
         val settings = AppSettings(applicationContext)
-
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        if (settings.isQuietHoursNow(hour)) {
-            settings.lastSkipReason = "Тихие часы"
-            return Result.success()
-        }
-
         if (settings.wifiOnly && !isOnWifi()) {
             settings.lastSkipReason = "Ожидание Wi-Fi"
             return Result.success()
         }
-
         val cities = CityStore(applicationContext).load()
         if (cities.isEmpty()) {
             settings.lastSkipReason = "Список городов пуст"
             return Result.success()
         }
-
         val repository = WeatherRepository(applicationContext)
         var anySuccess = false
         for ((index, city) in cities.withIndex()) {
             if (index > 0) delay(PAUSE_BETWEEN_CITIES_MS)
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            if (settings.isQuietHoursNow(hour)) {
+                settings.lastSkipReason = "Тихие часы"
+                return Result.success()
+            }
             val result = repository.getWeather(
                 city.lat, city.lon,
                 forceRefresh = true,
@@ -61,7 +60,6 @@ class WeatherUpdateWorker(
             )
             if (result.data != null) anySuccess = true
         }
-
         return if (anySuccess) {
             settings.lastSkipReason = null
             Result.success()
