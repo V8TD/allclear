@@ -127,7 +127,8 @@ class CityPagerAdapter(
     }
 
     override fun onViewDetachedFromWindow(holder: PageHolder) {
-        holders.remove(holder.bindingAdapterPosition)
+        val pos = holder.bindingAdapterPosition
+        if (pos != RecyclerView.NO_POSITION) holders.remove(pos)
         holder.binding.sceneView.setRunning(false)
         holder.binding.hourlyStrip.setAnimating(false)
         holder.binding.dailyStrip.setAnimating(false)
@@ -588,7 +589,7 @@ class CityPagerAdapter(
         private fun applyPush(push: Float, scene: View, cards: View) {
             if (scene.height <= 0) return
             if (scene.pivotY != 0f) scene.pivotY = 0f
-            scene.scaleY = 1f - push / scene.height
+            scene.scaleY = (1f - push / scene.height).coerceAtLeast(0f)
             cards.translationY = -push
         }
 
