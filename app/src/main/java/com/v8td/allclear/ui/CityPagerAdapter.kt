@@ -53,11 +53,13 @@ import kotlin.math.roundToInt
 РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
 порядок в card_slots; textAsOf всегда последний.
 AQI: карточка ВСЕГДА видна; верх кольца = верх содержимого карточки;
-подпись под кольцом: ВТОРАЯ строка («воздуха») ровно на базовой линии «Единицы:…»
-(выравнивание по экранным координатам); тап по кольцу/категории/подписи = легенда.
-Комплект 3: время AQI показываем в поясе города; надпись погоды в шапке — из
-словаря ru/en (WeatherIcons.conditionName); цвета AQI — из colors.xml.
-Сцена при неизвестном направлении ветра (-1) получает 0 (страховка шага 2).
+подпись под кольцом НЕ двигается (всегда под кольцом, не наползает на него);
+строка «Единицы:…» опускается так, чтобы её базовая линия совпала со второй
+строкой подписи («воздуха») — выравнивание по экранным координатам.
+Тап по кольцу/категории/подписи = легенда.
+Время AQI показываем в поясе города; надпись погоды в шапке — из словаря ru/en;
+цвета AQI — из colors.xml; CO показываем целым (µg/m³).
+Сцена при неизвестном направлении ветра (-1) получает 0.
 */
 class CityPagerAdapter(
     private val context: Context
@@ -402,30 +404,36 @@ class CityPagerAdapter(
         }
 
         /**
-         * Кольцо: верх колонки = верх содержимого карточки.
-         * Подпись: ВТОРАЯ строка («воздуха») садится ровно на базовую линию
-         * строки «Единицы:…». Выравнивание по ЭКРАННЫМ координатам (delta),
-         * поэтому не зависит от отступов и порядка layout.
+         * Кольцо и подпись под ним НЕ двигаются: подпись всегда стоит под кольцом
+         * (отступ 2dp) и не может наползти на кольцо.
+         * Строка «Единицы:…» в левом столбике опускается так, чтобы её базовая линия
+         * совпала со второй строкой подписи («воздуха»). Выравнивание по ЭКРАННЫМ
+         * координатам (getLocationInWindow + delta), не зависит от отступов/родителей.
          */
         private fun alignAqiColumn() {
             val b = binding
-            val colLp = b.aqiRingColumn.layoutParams as? LinearLayout.LayoutParams ?: return
-            if (colLp.topMargin != 0) {
-                colLp.topMargin = 0
-                b.aqiRingColumn.layoutParams = colLp
-            }
+            val dens = b.root.resources.displayMetrics.density
             val cap = b.aqiRingCaption
+            val capLp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
+            val capDefault = (2f * dens).toInt()
+            if (capLp.topMargin != capDefault) {
+                capLp.topMargin = capDefault
+                cap.layoutParams = capLp
+            }
             val layout = cap.layout ?: return
             if (layout.lineCount < 2) return
             val units = b.aqiUnits
             if (units.height == 0 || cap.height == 0) return
             units.getLocationInWindow(locA)
             cap.getLocationInWindow(locB)
-            val delta = (locA[1] + units.baseline) - (locB[1] + layout.getLineBaseline(1))
+            val delta = (locB[1] + layout.getLineBaseline(1)) - (locA[1] + units.baseline)
             if (delta == 0) return
-            val lp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
-            lp.topMargin += delta
-            cap.layoutParams = lp
+            val lp = units.layoutParams as? LinearLayout.LayoutParams ?: return
+            val minMargin = (8f * dens).toInt()
+            val next = maxOf(minMargin, lp.topMargin + delta)
+            if (next == lp.topMargin) return
+            lp.topMargin = next
+            units.layoutParams = lp
         }
 
         /** Цветной квадратик для легенды (скруглённый, размер в px). */
@@ -845,7 +853,7 @@ class CityPagerAdapter(
             return sdf.format(Date(ms))
         }
 
-        /** Карточка ВСЕГДА видна: без данных = «Нет данных» + прочерки. */
+        /** Карточка ВСЕГДА видна: без данных = «Нет данных» + прочерки. CO — целое (µg/m³). */
         private fun bindAqi(data: WeatherData?) {
             val b = binding
             val aq = data?.airQuality
