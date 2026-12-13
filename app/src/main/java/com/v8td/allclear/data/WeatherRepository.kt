@@ -4,9 +4,9 @@ import android.content.Context
 import com.v8td.allclear.util.AppSettings
 
 /**
- * Результат запроса погоды: данные + признак «устаревший кэш» + текст причины.
- * Статус приходит вместе с результатом, а не через общую настройку.
- */
+Результат запроса погоды: данные + признак «устаревший кэш» + текст причины.
+Статус приходит вместе с результатом, а не через общую настройку.
+*/
 data class WeatherResult(
     val data: WeatherData?,
     val isStale: Boolean,
@@ -14,16 +14,17 @@ data class WeatherResult(
 )
 
 /**
- * Репозиторий погоды — единая точка получения данных.
- * Логика: свежий кэш → сеть (выбранный провайдер, при отказе резервные) →
- * сохранение → при неудаче устаревший кэш.
- * MET Norway в фоне автоматически заменяется на Open-Meteo (правила API).
- * METAR не даёт прогноз — прогноз долистывается от Open-Meteo.
- * Резервная цепочка: выбранный → Open-Meteo → MET Norway.
- * AQI: после успешной погоды отдельный запрос; сохраняется в кэш вместе с погодой,
- * поэтому карточка качества воздуха не пустеет при возврате из кэша.
- * Держим applicationContext (репозиторий живёт дольше Activity).
- */
+Репозиторий погоды — единая точка получения данных.
+Логика: свежий кэш → сеть (выбранный провайдер, при отказе резервные) →
+сохранение → при неудаче устаревший кэш.
+MET Norway в фоне автоматически заменяется на Open-Meteo (правила API).
+METAR не даёт прогноз — прогноз долистывается от Open-Meteo.
+Резервная цепочка: выбранный → Open-Meteo → MET Norway.
+OWM без ключа: НЕ ошибка — тихо идём по резервной цепочке с пометкой.
+AQI: после успешной погоды отдельный запрос; сохраняется в кэш вместе с погодой,
+поэтому карточка качества воздуха не пустеет при возврате из кэша.
+Держим applicationContext (репозиторий живёт дольше Activity).
+*/
 class WeatherRepository(context: Context) {
 
     companion object {
@@ -38,8 +39,15 @@ class WeatherRepository(context: Context) {
     private val cache = WeatherCache(appContext)
 
     fun getSelectedProviderId(): String = settings.providerId
-    fun setSelectedProvider(providerId: String) { settings.providerId = providerId }
-    fun setOwmApiKey(key: String) { settings.owmApiKey = key }
+
+    fun setSelectedProvider(providerId: String) {
+        settings.providerId = providerId
+    }
+
+    fun setOwmApiKey(key: String) {
+        settings.owmApiKey = key
+    }
+
     fun getOwmApiKey(): String = settings.owmApiKey
 
     /** Смена аэродрома: сбрасываем ТОЛЬКО кэш METAR, остальные города не трогаем. */
@@ -50,7 +58,9 @@ class WeatherRepository(context: Context) {
     }
 
     fun getMetarIcao(): String = settings.metarIcao
+
     fun getLastError(): String? = settings.lastError
+
     fun getLastUpdateTime(): Long = settings.lastUpdateTime
 
     fun createProvider(providerId: String): WeatherProvider = when (providerId) {
@@ -71,26 +81,19 @@ class WeatherRepository(context: Context) {
         val effectiveId = if (isBackground && selected == PROVIDER_MET_NORWAY) {
             PROVIDER_OPEN_METEO
         } else selected
-
-        if (effectiveId == PROVIDER_OWM && getOwmApiKey().isBlank()) {
-            val msg = "OpenWeatherMap: не задан API-ключ"
-            settings.lastError = msg
-            return WeatherResult(null, false, msg)
-        }
-
+        val owmNoKey = effectiveId == PROVIDER_OWM && getOwmApiKey().isBlank()
         if (!forceRefresh) {
             cache.load(effectiveId, lat, lon)?.let {
                 return WeatherResult(it, false)
             }
         }
-
         // Резервная цепочка провайдеров
         val chain = mutableListOf(effectiveId)
         for (id in listOf(PROVIDER_OPEN_METEO, PROVIDER_MET_NORWAY)) {
             if (id != effectiveId) chain.add(id)
         }
-
         val errors = StringBuilder()
+        if (owmNoKey) errors.append("OpenWeatherMap: ключ не задан; ")
         for (id in chain) {
             if (id == PROVIDER_OWM && getOwmApiKey().isBlank()) continue
             val data = fetchFromNetwork(id, lat, lon)
@@ -101,7 +104,12 @@ class WeatherRepository(context: Context) {
                 cache.save(effectiveId, lat, lon, full)
                 settings.lastUpdateTime = System.currentTimeMillis()
                 settings.lastError = null
-                val note = if (id != effectiveId) "резервный источник: ${createProvider(id).name}" else null
+                val note = when {
+                    id != effectiveId && owmNoKey ->
+                        "OpenWeatherMap: ключ не задан — резервный источник: ${createProvider(id).name}"
+                    id != effectiveId -> "резервный источник: ${createProvider(id).name}"
+                    else -> null
+                }
                 return WeatherResult(full, false, note)
             }
             errors.append(createProvider(id).name).append(": отказ; ")
@@ -109,7 +117,6 @@ class WeatherRepository(context: Context) {
                 OpenMeteoProvider.lastDebugError?.let { errors.append(it).append("; ") }
             }
         }
-
         cache.load(effectiveId, lat, lon, WeatherCache.STALE_CACHE_AGE_MS)?.let { stale ->
             val msg = "Нет свежих данных, показаны сохранённые. " + errors
             settings.lastError = msg
