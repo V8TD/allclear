@@ -130,7 +130,11 @@ class CityPagerAdapter(
         private var lastData: WeatherData? = null
         private val rig = PageScrollRig(binding)
         private val aqiCard = AqiCardBinder(context, binding)
-        private val miniRow = MiniRowBinder(context, binding) { miniRow.apply(lastData) }
+        private val miniRow = MiniRowBinder(context, binding) { applyMiniRow(lastData) }
+
+        private fun applyMiniRow(data: WeatherData?) {
+            miniRow.apply(data)
+        }
 
         /** Порядок ролей карточек по умолчанию (AQI после ежедневной, как WM8). */
         private val cardRoleKeys = listOf("hourly", "daily", "aqi", "details", "astronomy")
@@ -270,7 +274,7 @@ class CityPagerAdapter(
                 b.textCondition.text = context.getString(R.string.no_data)
                 b.textFeelsLike.text = ""
                 b.textUpdated.text = context.getString(R.string.loading)
-                miniRow.apply(null)
+                applyMiniRow(null)
                 b.sceneView.setWeather(3200, true, 0.0, 0)
                 b.hourlyStrip.setData(emptyList())
                 b.dailyStrip.setData(emptyList())
@@ -284,7 +288,6 @@ class CityPagerAdapter(
             }
             val day = isDayNow(data)
             b.textBigTemp.text = WeatherFormat.temp(context, data.temperature)
-            // Надпись погоды — из словаря ru/en, а не из текста провайдера.
             b.textCondition.text = WeatherIcons.conditionName(context, data.conditionCode)
             b.textFeelsLike.text = context.getString(R.string.feels_like) + " " +
                 WeatherFormat.temp(context, data.feelsLike)
@@ -292,8 +295,7 @@ class CityPagerAdapter(
                 context,
                 if (data.observationTime > 0) data.observationTime else System.currentTimeMillis()
             )
-            miniRow.apply(data)
-            // Сцена не знает про метку -1: при неизвестном направлении даём 0.
+            applyMiniRow(data)
             b.sceneView.setWeather(
                 data.conditionCode, day, data.windSpeed,
                 data.windDirection.takeIf { it >= 0 } ?: 0
