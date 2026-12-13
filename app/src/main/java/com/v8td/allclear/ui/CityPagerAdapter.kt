@@ -859,7 +859,7 @@ class CityPagerAdapter(
                 setPollutant(b.aqiPm10, null, 0)
                 setPollutant(b.aqiNo2, null, 0)
                 setPollutant(b.aqiSo2, null, 0)
-                setPollutant(b.aqiCo, null, 1)
+                setPollutant(b.aqiCo, null, 0)
                 setPollutant(b.aqiO3, null, 0)
                 return
             }
@@ -874,7 +874,7 @@ class CityPagerAdapter(
             setPollutant(b.aqiPm10, aq.pm10, 0)
             setPollutant(b.aqiNo2, aq.no2, 0)
             setPollutant(b.aqiSo2, aq.so2, 0)
-            setPollutant(b.aqiCo, aq.co, 1)
+            setPollutant(b.aqiCo, aq.co, 0)
             setPollutant(b.aqiO3, aq.o3, 0)
         }
 
