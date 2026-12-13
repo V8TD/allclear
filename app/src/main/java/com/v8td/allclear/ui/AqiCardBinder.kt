@@ -26,22 +26,26 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
-Карточка качества воздуха (вынесено из CityPagerAdapter без изменения поведения).
+Карточка качества воздуха (вынесено из CityPagerAdapter).
 Карточка ВСЕГДА видна; без данных = «Нет данных» + прочерки. CO целым (µg/m³).
 Время «Обновлено в…» — в поясе города. Цвета категорий — из colors.xml.
-ГЕОМЕТРИЯ (как в эталоне): «Единицы» стоит на штатных 8dp под таблицей, по горизонтали
-центрируется по ВИДИМОЙ части таблицы (ширина = правый край чисел, gravity в коде);
-ПОДПИСЬ под кольцом сдвигается ФОРМУЛОЙ (отступ может быть отрицательным — вплотную
-к дуге), чтобы «воздуха» легло на базовую линию «Единицы»; отступ присваивается
-абсолютно, не накапливается. Тап по кольцу/категории/подписи = легенда.
+ГЕОМЕТРИЯ БЕЗ ЗАМЕРОВ (фиксированные константы, не зависят от порядка layout):
+- подпись под кольцом: отступ -14dp (вплотную к дуге, в зону разрыва);
+- строка «Единицы:…»: отступ 8dp под таблицей, по горизонтали центрируется по
+  ВИДИМОЙ части таблицы (ширина = правый край чисел, считается после заполнения).
+При шрифтах 13sp/22sp вторая строка «воздуха» совпадает с линией «Единицы»
+по построению. Тап по кольцу/категории/подписи = легенда.
 */
 class AqiCardBinder(
     private val context: Context,
     private val b: PageCityBinding
 ) {
 
-    private val locA = IntArray(2)
-    private val locB = IntArray(2)
+    companion object {
+        /** Подпись вплотную к дуге: единственное число, которое может понадобиться крутить. */
+        private const val CAPTION_MARGIN_DP = -14f
+        private const val UNITS_MARGIN_DP = 8f
+    }
 
     fun setup() {
         val click = View.OnClickListener { showScale() }
@@ -49,6 +53,27 @@ class AqiCardBinder(
         b.aqiCategory.setOnClickListener(click)
         b.aqiRingCaption.setOnClickListener(click)
         b.aqiRing.contentDescription = context.getString(R.string.aqi_scale_title)
+        applyFixedGeometry()
+    }
+
+    /** Фиксированные отступы: ставятся один раз, никаких замеров и слушателей. */
+    private fun applyFixedGeometry() {
+        val dens = b.root.resources.displayMetrics.density
+        val capLp = b.aqiRingCaption.layoutParams as? LinearLayout.LayoutParams ?: return
+        val capTarget = (CAPTION_MARGIN_DP * dens).toInt()
+        if (capLp.topMargin != capTarget) {
+            capLp.topMargin = capTarget
+            b.aqiRingCaption.layoutParams = capLp
+        }
+        val uLp = b.aqiUnits.layoutParams as? LinearLayout.LayoutParams ?: return
+        val uTarget = (UNITS_MARGIN_DP * dens).toInt()
+        if (uLp.topMargin != uTarget) {
+            uLp.topMargin = uTarget
+            b.aqiUnits.layoutParams = uLp
+        }
+        if (b.aqiUnits.gravity != Gravity.CENTER_HORIZONTAL) {
+            b.aqiUnits.gravity = Gravity.CENTER_HORIZONTAL
+        }
     }
 
     /** Правый край ВИДИМОЙ таблицы: максимум (левый край значения + ширина его текста). */
@@ -61,36 +86,17 @@ class AqiCardBinder(
         return right.toInt()
     }
 
-    fun align() {
-        val dens = b.root.resources.displayMetrics.density
-        val units = b.aqiUnits
-        val uLp = units.layoutParams as? LinearLayout.LayoutParams ?: return
-        var unitsChanged = false
+    /** Центрирование «Единицы» по видимой таблице; вызывается после заполнения значений. */
+    private fun centerUnits() {
         val ink = tableInkRight()
-        if (ink > 0 && uLp.width != ink) {
+        if (ink <= 0) return
+        val uLp = b.aqiUnits.layoutParams as? LinearLayout.LayoutParams ?: return
+        if (uLp.width != ink) {
             uLp.width = ink
-            unitsChanged = true
+            b.aqiUnits.layoutParams = uLp
         }
-        if (units.gravity != Gravity.CENTER_HORIZONTAL) {
-            units.gravity = Gravity.CENTER_HORIZONTAL
-        }
-        val uDefault = (8f * dens).toInt()
-        if (uLp.topMargin != uDefault) {
-            uLp.topMargin = uDefault
-            unitsChanged = true
-        }
-        if (unitsChanged) units.layoutParams = uLp
-
-        val cap = b.aqiRingCaption
-        val layout = cap.layout ?: return
-        if (layout.lineCount < 2) return
-        if (units.height == 0 || cap.height == 0 || b.aqiRing.height == 0) return
-        val unitsLine = units.top + units.baseline
-        val target = unitsLine - b.aqiRing.height - layout.getLineBaseline(1)
-        val cLp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
-        if (cLp.topMargin != target) {
-            cLp.topMargin = target
-            cap.layoutParams = cLp
+        if (b.aqiUnits.gravity != Gravity.CENTER_HORIZONTAL) {
+            b.aqiUnits.gravity = Gravity.CENTER_HORIZONTAL
         }
     }
 
@@ -201,6 +207,7 @@ class AqiCardBinder(
             setPollutant(b.aqiSo2, null, 0)
             setPollutant(b.aqiCo, null, 0)
             setPollutant(b.aqiO3, null, 0)
+            centerUnits()
             return
         }
         b.aqiUpdated.text = if (aq.time > 0L) {
@@ -216,5 +223,6 @@ class AqiCardBinder(
         setPollutant(b.aqiSo2, aq.so2, 0)
         setPollutant(b.aqiCo, aq.co, 0)
         setPollutant(b.aqiO3, aq.o3, 0)
+        centerUnits()
     }
 }
