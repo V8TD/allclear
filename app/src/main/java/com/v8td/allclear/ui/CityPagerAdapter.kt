@@ -14,6 +14,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.ImageSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -52,12 +53,18 @@ import kotlin.math.roundToInt
 Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
 РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
 порядок в card_slots; textAsOf всегда последний.
-AQI: карточка ВСЕГДА видна; верх кольца = верх содержимого карточки;
-подпись под кольцом: ВТОРАЯ строка («воздуха») ровно на базовой линии «Единицы:…»
-(выравнивание по экранным координатам); тап по кольцу/категории/подписи = легенда.
-Комплект 3: время AQI показываем в поясе города; надпись погоды в шапке — из
-словаря ru/en (WeatherIcons.conditionName); цвета AQI — из colors.xml.
-Сцена при неизвестном направлении ветра (-1) получает 0 (страховка шага 2).
+AQI: карточка ВСЕГДА видна; верх кольца = верх содержимого карточки.
+ГЕОМЕТРИЯ AQI (как в эталоне 0001): «Единицы:…» стоит на штатном месте (8dp под
+таблицей) и НЕ двигается по вертикали; ПОДПИСЬ под кольцом сдвигается так, чтобы её
+вторая строка («воздуха») легла на базовую линию «Единицы». Отступ подписи считается
+ФОРМУЛОЙ один раз (может быть отрицательным — подпись вплотную к дуге), НЕ
+накапливается → не «уплывает».
+ГОРИЗОНТАЛЬ «Единицы»: ширина = ВИДИМАЯ часть таблицы (от левого края PM2.5 до
+правого края последнего числа O₃/PM10/SO₂, по фактическому тексту чисел), текст по
+центру этой ширины. Всё задаётся В КОДЕ — page_city.xml не участвует и не «плывёт».
+Тап по кольцу/категории/подписи = легенда.
+Время AQI в поясе города; надпись шапки из словаря ru/en; цвета AQI из colors.xml;
+CO целым (µg/m³). Сцена при неизвестном направлении (-1) получает 0.
 */
 class CityPagerAdapter(
     private val context: Context
@@ -256,8 +263,6 @@ class CityPagerAdapter(
         private var statusInset = 0
         private var astronomyWasVisible = false
         private val visibleRect = Rect()
-        private val locA = IntArray(2)
-        private val locB = IntArray(2)
         private val miniTiles = arrayOf(
             binding.miniTile0, binding.miniTile1, binding.miniTile2, binding.miniTile3
         )
@@ -402,30 +407,66 @@ class CityPagerAdapter(
         }
 
         /**
-         * Кольцо: верх колонки = верх содержимого карточки.
-         * Подпись: ВТОРАЯ строка («воздуха») садится ровно на базовую линию
-         * строки «Единицы:…». Выравнивание по ЭКРАННЫМ координатам (delta),
-         * поэтому не зависит от отступов и порядка layout.
+         * Правый край ВИДИМОЙ части таблицы в пикселях: максимум по всем шести
+         * значениям (левый край значения + ширина его фактического текста).
+         * Левый край таблицы = 0 (лейблы PM2.5/NO₂/CO начинаются с нуля столбика).
+         */
+        private fun tableInkRight(): Int {
+            val b = binding
+            var right = 0f
+            for (tv in arrayOf(b.aqiPm25, b.aqiNo2, b.aqiCo, b.aqiPm10, b.aqiSo2, b.aqiO3)) {
+                val w = tv.paint.measureText(tv.text.toString())
+                right = maxOf(right, tv.left + w)
+            }
+            return right.toInt()
+        }
+
+        /**
+         * Геометрия AQI — как в эталоне 0001, одним расчётом, без накопления:
+         * 1) «Единицы:…» по вертикали стоит на штатных 8dp под таблицей (не двигаем);
+         *    по горизонтали ширина = видимая часть таблицы (tableInkRight), текст по
+         *    центру этой ширины (gravity задаётся здесь, в коде; page_city не участвует).
+         * 2) ПОДПИСЬ под кольцом получает отступ, вычисленный ФОРМУЛОЙ:
+         *    отступ = (базовая линия «Единицы» в координатах строки)
+         *             − (высота кольца) − (базовая линия 2-й строки подписи).
+         *    Отступ может быть отрицательным: подпись садится вплотную к дуге,
+         *    а «воздуха» ложится ровно на линию «Единицы». Значение присваивается
+         *    АБСОЛЮТНО (не «+=») → повторные проходы layout не «уплывают».
+         * Обе колонки прижаты к верху строки (gravity top) → локальных top/baseline
+         * достаточно, экранные координаты не нужны.
          */
         private fun alignAqiColumn() {
             val b = binding
-            val colLp = b.aqiRingColumn.layoutParams as? LinearLayout.LayoutParams ?: return
-            if (colLp.topMargin != 0) {
-                colLp.topMargin = 0
-                b.aqiRingColumn.layoutParams = colLp
+            val dens = b.root.resources.displayMetrics.density
+            val units = b.aqiUnits
+            val uLp = units.layoutParams as? LinearLayout.LayoutParams ?: return
+            var unitsChanged = false
+            val ink = tableInkRight()
+            if (ink > 0 && uLp.width != ink) {
+                uLp.width = ink
+                unitsChanged = true
             }
+            if (units.gravity != Gravity.CENTER_HORIZONTAL) {
+                units.gravity = Gravity.CENTER_HORIZONTAL
+            }
+            val uDefault = (8f * dens).toInt()
+            if (uLp.topMargin != uDefault) {
+                uLp.topMargin = uDefault
+                unitsChanged = true
+            }
+            if (unitsChanged) units.layoutParams = uLp
+
             val cap = b.aqiRingCaption
             val layout = cap.layout ?: return
             if (layout.lineCount < 2) return
-            val units = b.aqiUnits
-            if (units.height == 0 || cap.height == 0) return
-            units.getLocationInWindow(locA)
-            cap.getLocationInWindow(locB)
-            val delta = (locA[1] + units.baseline) - (locB[1] + layout.getLineBaseline(1))
-            if (delta == 0) return
-            val lp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
-            lp.topMargin += delta
-            cap.layoutParams = lp
+            if (units.height == 0 || cap.height == 0 || b.aqiRing.height == 0) return
+            val unitsLine = units.top + units.baseline
+            val target = unitsLine - b.aqiRing.height - layout.getLineBaseline(1)
+            val cLp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
+            if (cLp.topMargin != target) {
+                cLp.topMargin = target
+                cap.layoutParams = cLp
+            }
         }
 
         /** Цветной квадратик для легенды (скруглённый, размер в px). */
@@ -845,7 +886,7 @@ class CityPagerAdapter(
             return sdf.format(Date(ms))
         }
 
-        /** Карточка ВСЕГДА видна: без данных = «Нет данных» + прочерки. */
+        /** Карточка ВСЕГДА видна: без данных = «Нет данных» + прочерки. CO — целое (µg/m³). */
         private fun bindAqi(data: WeatherData?) {
             val b = binding
             val aq = data?.airQuality
@@ -859,7 +900,7 @@ class CityPagerAdapter(
                 setPollutant(b.aqiPm10, null, 0)
                 setPollutant(b.aqiNo2, null, 0)
                 setPollutant(b.aqiSo2, null, 0)
-                setPollutant(b.aqiCo, null, 1)
+                setPollutant(b.aqiCo, null, 0)
                 setPollutant(b.aqiO3, null, 0)
                 return
             }
@@ -874,7 +915,7 @@ class CityPagerAdapter(
             setPollutant(b.aqiPm10, aq.pm10, 0)
             setPollutant(b.aqiNo2, aq.no2, 0)
             setPollutant(b.aqiSo2, aq.so2, 0)
-            setPollutant(b.aqiCo, aq.co, 1)
+            setPollutant(b.aqiCo, aq.co, 0)
             setPollutant(b.aqiO3, aq.o3, 0)
         }
 
