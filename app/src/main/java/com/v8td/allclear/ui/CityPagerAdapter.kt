@@ -53,12 +53,11 @@ import kotlin.math.roundToInt
 РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
 порядок в card_slots; textAsOf всегда последний.
 AQI: карточка ВСЕГДА видна; верх кольца = верх содержимого карточки.
-ГЕОМЕТРИЯ AQI (как в эталоне 0001): «Единицы:…» стоит на штатном месте (8dp под
-таблицей) и НЕ двигается по вертикали; ПОДПИСЬ под кольцом сдвигается вверх/вниз
-так, чтобы её вторая строка («воздуха») легла на базовую линию «Единицы».
-Отступ подписи вычисляется ФОРМУЛОЙ один раз (может быть отрицательным — подпись
-заходит в зону разрыва кольца, вплотную к дуге), НЕ накапливается → не «уплывает».
-Горизонталь «Единицы» = центр видимой части таблицы (не меняется).
+ГЕОМЕТРИЯ AQI = ЭТАЛОН 0001 (заморожена): подпись САМА приходит к строке
+«Единицы» (вторая строка «воздуха» на её базовой линии), карточка компактная;
+ПРЕДОХРАНИТЕЛЬ: подпись не поднимается выше 12dp внутрь кольца (пустой сектор
+разрыва) и не уезжает ниже 40dp — «уплыть» на дугу больше не может.
+«Единицы:…» по горизонтали = центр видимой части таблицы (ширина в px по тексту).
 Тап по кольцу/категории/подписи = легенда.
 Время AQI в поясе города; надпись шапки из словаря ru/en; цвета AQI из colors.xml;
 CO целым (µg/m³). Сцена при неизвестном направлении (-1) получает 0.
@@ -260,6 +259,8 @@ class CityPagerAdapter(
         private var statusInset = 0
         private var astronomyWasVisible = false
         private val visibleRect = Rect()
+        private val locA = IntArray(2)
+        private val locB = IntArray(2)
         private val miniTiles = arrayOf(
             binding.miniTile0, binding.miniTile1, binding.miniTile2, binding.miniTile3
         )
@@ -403,7 +404,7 @@ class CityPagerAdapter(
             binding.aqiRing.contentDescription = context.getString(R.string.aqi_scale_title)
         }
 
-        /** Правый край ВИДИМОЙ таблицы: правый край самого длинного числа 2-й колонки. */
+        /** Правый край ВИДИМОЙ таблицы: правый край самого длинного числа. */
         private fun tableInkRight(): Int {
             val b = binding
             var right = 0f
@@ -419,48 +420,52 @@ class CityPagerAdapter(
         }
 
         /**
-         * Геометрия AQI — как в эталоне 0001, одним расчётом, без накопления:
-         * 1) «Единицы:…» по вертикали стоит на штатных 8dp под таблицей (не двигаем);
-         *    по горизонтали = центр видимой части таблицы (ширина = правый край чисел).
-         * 2) ПОДПИСЬ под кольцом получает отступ, вычисленный ФОРМУЛОЙ:
-         *    отступ = (базовая линия «Единицы» в координатах строки)
-         *             − (высота кольца) − (базовая линия 2-й строки подписи).
-         *    Отступ может быть отрицательным: подпись заходит в зону разрыва кольца
-         *    и садится вплотную к дуге, а «воздуха» ложится ровно на линию «Единицы».
-         *    Значение присваивается АБСОЛЮТНО (не «+=») → повторные проходы layout
-         *    дают то же число и ничего не «уплывает».
-         * Обе колонки прижаты к верху строки (gravity top), поэтому локальных
-         * top/baseline достаточно; экранные координаты не нужны.
+         * ГЕОМЕТРИЯ AQI = ЭТАЛОН 0001, заморожена. Менять только по команде Виктора.
+         * 1) «Единицы:…» стоят на естественном месте (8dp), по горизонтали —
+         *    центр видимой части таблицы (ширина в px по фактическому тексту).
+         * 2) Подпись под кольцом САМА приходит к «Единицы»: вторая строка
+         *    («воздуха») садится на их базовую линию (экранные координаты + delta).
+         * 3) ПРЕДОХРАНИТЕЛЬ: отступ подписи ограничен сверху -12dp (пустой сектор
+         *    разрыва кольца, дуги не коснётся) и снизу +40dp. «Уплыть» не может.
          */
         private fun alignAqiColumn() {
             val b = binding
             val dens = b.root.resources.displayMetrics.density
             val units = b.aqiUnits
             val uLp = units.layoutParams as? LinearLayout.LayoutParams ?: return
-            var unitsChanged = false
-            val ink = tableInkRight()
-            if (ink > 0 && uLp.width != ink) {
-                uLp.width = ink
-                unitsChanged = true
-            }
             val uDefault = (8f * dens).toInt()
+            val ink = tableInkRight()
+            var unitsChanged = false
             if (uLp.topMargin != uDefault) {
                 uLp.topMargin = uDefault
                 unitsChanged = true
             }
+            if (ink > 0 && uLp.width != ink) {
+                uLp.width = ink
+                unitsChanged = true
+            }
             if (unitsChanged) units.layoutParams = uLp
 
+            val colLp = b.aqiRingColumn.layoutParams as? LinearLayout.LayoutParams ?: return
+            if (colLp.topMargin != 0) {
+                colLp.topMargin = 0
+                b.aqiRingColumn.layoutParams = colLp
+            }
             val cap = b.aqiRingCaption
             val layout = cap.layout ?: return
             if (layout.lineCount < 2) return
-            if (units.height == 0 || cap.height == 0 || b.aqiRing.height == 0) return
-            val unitsLine = units.top + units.baseline
-            val target = unitsLine - b.aqiRing.height - layout.getLineBaseline(1)
-            val cLp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
-            if (cLp.topMargin != target) {
-                cLp.topMargin = target
-                cap.layoutParams = cLp
-            }
+            if (units.height == 0 || cap.height == 0) return
+            units.getLocationInWindow(locA)
+            cap.getLocationInWindow(locB)
+            val delta = (locA[1] + units.baseline) - (locB[1] + layout.getLineBaseline(1))
+            if (delta == 0) return
+            val lp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
+            val minMargin = (-12f * dens).toInt()
+            val maxMargin = (40f * dens).toInt()
+            val next = (lp.topMargin + delta).coerceIn(minMargin, maxMargin)
+            if (next == lp.topMargin) return
+            lp.topMargin = next
+            cap.layoutParams = lp
         }
 
         /** Цветной квадратик для легенды (скруглённый, размер в px). */
