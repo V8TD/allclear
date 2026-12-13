@@ -20,6 +20,6 @@ index</string>
     <string name="aqi_mean_sensitive">sensitive groups should limit time outdoors</string>
     <string name="aqi_mean_unhealthy">everyone should cut time outdoors</string>
     <string name="aqi_mean_very">better stay indoors</string>
-    <string name="aqi_mean_hazardous">hazardous, avoid going out</string>
+    <string name="aqi_mean_hazardous">avoid going out</string>
     <string name="aqi_scale_note">Numbers on the left are pollutant concentrations: lower is better.</string>
 </resources>
