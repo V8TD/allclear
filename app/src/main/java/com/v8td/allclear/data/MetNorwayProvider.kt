@@ -2,14 +2,21 @@ package com.v8td.allclear.data
 
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
 /**
- * MET Norway (complete). UA обязателен; координаты ≤4 знаков; в фоне запрещён.
- * БЛОК C: ветер/направление из instant.details, мм из precipitation_amount;
- * дневные агрегируются (макс ветра, направление при максимуме, сумма мм).
- */
+MET Norway (complete). UA обязателен; координаты ≤4 знаков; в фоне запрещён.
+БЛОК C: ветер/направление из instant.details, мм из precipitation_amount;
+дневные агрегируются (макс ветра, направление при максимуме, сумма мм).
+Комплект 3:
+- вероятности осадков провайдер НЕ даёт → -1 / null (прочерк), не выдумываем 100/0;
+- UV clear_sky — теоретический при ясном небе, не текущий → null;
+- день/ночь: суффикс символа, иначе оценка по времени и долготе;
+- сутки группируются по МЕСТНОМУ дню города (пояс приблизительно по долготе),
+  чтобы «Сегодня» начиналось в 00:00, а не в UTC-полуночь.
+*/
 class MetNorwayProvider : BaseWeatherProvider() {
 
     override val name: String = "MET Norway"
@@ -24,10 +31,14 @@ class MetNorwayProvider : BaseWeatherProvider() {
     override suspend fun getWeather(lat: Double, lon: Double): WeatherData? {
         val url = "$BASE_URL?lat=${roundCoord(lat)}&lon=${roundCoord(lon)}"
         val json = fetchJson(url, mapOf("User-Agent" to USER_AGENT)) ?: return null
-        return try { parseResponse(json) } catch (e: Exception) { null }
+        return try {
+            parseResponse(json, lon)
+        } catch (e: Exception) {
+            null
+        }
     }
 
-    private fun parseResponse(json: JSONObject): WeatherData? {
+    private fun parseResponse(json: JSONObject, lon: Double): WeatherData? {
         val properties = json.getJSONObject("properties")
         val timeseries = properties.getJSONArray("timeseries")
         if (timeseries.length() == 0) return null
@@ -41,7 +52,6 @@ class MetNorwayProvider : BaseWeatherProvider() {
         val windDirection = details.optDouble("wind_from_direction", 0.0).toInt()
         val pressure = details.optDouble("air_pressure_at_sea_level", 0.0)
         val dewPoint = details.optDoubleOrNull("dew_point_temperature")
-        val uvIndex = details.optDoubleOrNull("ultraviolet_index_clear_sky")
         val windGust = details.optDoubleOrNull("wind_speed_of_gust")
         val next1h = currentData.optJSONObject("next_1_hours")
         val symbolCode = next1h?.optJSONObject("summary")?.optString("symbol_code", "") ?: ""
@@ -51,6 +61,9 @@ class MetNorwayProvider : BaseWeatherProvider() {
             currentData.optJSONObject("next_6_hours")
                 ?.optJSONObject("summary")?.optString("symbol_code", "") ?: ""
         }
+        val currentTime = parseUtcTime(currentEntry.getString("time"))
+        // Приблизительный местный пояс города: 15 градусов долготы = 1 час.
+        val offsetMs = Math.round(lon / 15.0) * 3_600_000L
         val hourlyList = mutableListOf<HourlyForecast>()
         for (i in 0 until timeseries.length()) {
             if (hourlyList.size >= 24) break
@@ -63,17 +76,15 @@ class MetNorwayProvider : BaseWeatherProvider() {
                     ?.optJSONObject("summary")?.optString("symbol_code", "") ?: ""
             val amount = n1?.optJSONObject("details")
                 ?.optDouble("precipitation_amount", -1.0) ?: -1.0
+            val time = parseUtcTime(entry.getString("time"))
             hourlyList.add(
                 HourlyForecast(
-                    time = parseUtcTime(entry.getString("time")),
+                    time = time,
                     temp = d.getDouble("air_temperature"),
                     conditionCode = metSymbolToYahoo(sym),
-                    precipProb = when {
-                        amount < 0 -> -1
-                        amount > 0.0 -> 100
-                        else -> 0
-                    },
-                    isDay = sym.contains("_day") || (!sym.contains("_night")),
+                    // Вероятности осадков MET Norway не отдаёт: прочерк, а не 100/0.
+                    precipProb = -1,
+                    isDay = isDayAt(time, lon, sym),
                     windSpeed = d.optDoubleOrNull("wind_speed"),
                     windDirection = d.optDouble("wind_from_direction", Double.NaN).let {
                         if (it.isNaN()) null else it.toInt()
@@ -94,7 +105,9 @@ class MetNorwayProvider : BaseWeatherProvider() {
         val dayMap = linkedMapOf<String, DayAgg>()
         for (i in 0 until timeseries.length()) {
             val entry = timeseries.getJSONObject(i)
-            val dateStr = entry.getString("time").substring(0, 10)
+            val timeMs = parseUtcTime(entry.getString("time"))
+            // Ключ суток — МЕСТНАЯ дата города, а не UTC.
+            val dateStr = utcDateStr(timeMs + offsetMs)
             val agg = dayMap.getOrPut(dateStr) { DayAgg() }
             val data = entry.getJSONObject("data")
             val inst = data.getJSONObject("instant").getJSONObject("details")
@@ -129,7 +142,8 @@ class MetNorwayProvider : BaseWeatherProvider() {
             val dominant = agg.codes.groupingBy { it }.eachCount()
                 .maxByOrNull { it.value }?.key ?: 3200
             DailyForecast(
-                date = parseUtcDate(dateStr),
+                // Местная полночь города: UTC-полночь местной даты минус смещение.
+                date = parseUtcDate(dateStr) - offsetMs,
                 tempMin = agg.min,
                 tempMax = agg.max,
                 conditionCode = dominant,
@@ -150,19 +164,36 @@ class MetNorwayProvider : BaseWeatherProvider() {
             windDirection = windDirection,
             pressure = pressure,
             visibility = null,
-            uvIndex = uvIndex,
-            precipitationProb = when {
-                precipAmount < 0 -> null
-                precipAmount > 0.0 -> 100
-                else -> 0
-            },
+            // clear_sky UV — не текущий: не показываем.
+            uvIndex = null,
+            // Вероятности нет; количество осадков (мм) остаётся в лентах.
+            precipitationProb = null,
             dewPoint = dewPoint,
             sunrise = 0L,
             sunset = 0L,
-            observationTime = parseUtcTime(currentEntry.getString("time")),
+            observationTime = currentTime,
             dailyForecast = dailyList,
             hourlyForecast = hourlyList
         )
+    }
+
+    /**
+    День/ночь для иконки. Суффикс символа главнее; если его нет
+    (пусто или «cloudy» без суффикса) — грубая оценка по солнечному часу:
+    UTC-час + долгота/15, день = 6..18.
+    */
+    private fun isDayAt(timeMs: Long, lon: Double, symbol: String): Boolean {
+        if (symbol.contains("_day")) return true
+        if (symbol.contains("_night")) return false
+        val utcHour = (timeMs / 3_600_000L) % 24
+        val solar = ((utcHour + lon / 15.0) % 24.0 + 24.0) % 24.0
+        return solar >= 6.0 && solar < 18.0
+    }
+
+    private fun utcDateStr(timeMs: Long): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        sdf.timeZone = TimeZone.getTimeZone("UTC")
+        return sdf.format(Date(timeMs))
     }
 
     private fun metSymbolToYahoo(symbol: String): Int {
@@ -223,7 +254,9 @@ class MetNorwayProvider : BaseWeatherProvider() {
             val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
             sdf.timeZone = TimeZone.getTimeZone("UTC")
             sdf.parse(iso)?.time ?: 0L
-        } catch (e: Exception) { 0L }
+        } catch (e: Exception) {
+            0L
+        }
     }
 
     private fun parseUtcDate(date: String): Long {
@@ -231,6 +264,8 @@ class MetNorwayProvider : BaseWeatherProvider() {
             val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             sdf.timeZone = TimeZone.getTimeZone("UTC")
             sdf.parse(date)?.time ?: 0L
-        } catch (e: Exception) { 0L }
+        } catch (e: Exception) {
+            0L
+        }
     }
 }
