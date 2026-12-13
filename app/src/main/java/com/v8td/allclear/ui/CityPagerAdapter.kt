@@ -37,22 +37,28 @@ import com.v8td.allclear.data.HourlyForecast
 import com.v8td.allclear.data.WeatherData
 import com.v8td.allclear.databinding.PageCityBinding
 import com.v8td.allclear.util.WeatherFormat
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Страницы городов. ДВА СЛОЯ + КРЮКИ + УМНАЯ ШАПКА + настраиваемая мини-строка.
- * Плитки: ветер на всю ширину (span 2), остальные 2 колонки.
- * Маркеры восхода/заката: только БУДУЩИЕ, по всем суткам прогноза в 24-часовом окне.
- * Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
- * РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
- * порядок в card_slots; textAsOf всегда последний.
- * AQI: карточка ВСЕГДА видна; верх кольца = верх содержимого карточки;
- * подпись под кольцом: ВТОРАЯ строка («воздуха») ровно на базовой линии «Единицы:…»
- * (выравнивание по экранным координатам); тап по кольцу/категории/подписи = легенда.
- */
+Страницы городов. ДВА СЛОЯ + КРЮКИ + УМНАЯ ШАПКА + настраиваемая мини-строка.
+Плитки: ветер на всю ширину (span 2), остальные 2 колонки.
+Маркеры восхода/заката: только БУДУЩИЕ, по всем суткам прогноза в 24-часовом окне.
+Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
+РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
+порядок в card_slots; textAsOf всегда последний.
+AQI: карточка ВСЕГДА видна; верх кольца = верх содержимого карточки;
+подпись под кольцом: ВТОРАЯ строка («воздуха») ровно на базовой линии «Единицы:…»
+(выравнивание по экранным координатам); тап по кольцу/категории/подписи = легенда.
+Комплект 3: время AQI показываем в поясе города; надпись погоды в шапке — из
+словаря ru/en (WeatherIcons.conditionName); цвета AQI — из colors.xml.
+Сцена при неизвестном направлении ветра (-1) получает 0 (страховка шага 2).
+*/
 class CityPagerAdapter(
     private val context: Context
 ) : RecyclerView.Adapter<CityPagerAdapter.PageHolder>() {
@@ -99,7 +105,7 @@ class CityPagerAdapter(
     fun setDiagnostic(text: String?) {
         diagnosticText = text
         val holder = holders[activePosition] ?: return
-        holder.binding.textAsOf.text = text ?: " "
+        holder.binding.textAsOf.text = text ?: ""
     }
 
     override fun getItemCount(): Int = cities.size
@@ -433,7 +439,7 @@ class CityPagerAdapter(
             }
         }
 
-        /** Легенда: цветные квадратики + белый текст на тёмном фоне. */
+        /** Легенда: цветные квадратики + белый текст на тёмном фоне. Цвета — из colors.xml. */
         private fun showAqiScale() {
             val dens = context.resources.displayMetrics.density
             val sq = (12f * dens).toInt()
@@ -442,7 +448,6 @@ class CityPagerAdapter(
             sb.append(title).append("\n\n")
             sb.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             sb.setSpan(RelativeSizeSpan(1.15f), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-
             fun row(range: String, nameRes: Int, meanRes: Int, color: Int) {
                 val sqStart = sb.length
                 sb.append(' ')
@@ -459,18 +464,17 @@ class CityPagerAdapter(
                 )
                 sb.append(" — ").append(context.getString(meanRes)).append('\n')
             }
-            row("0–50", R.string.aqi_good, R.string.aqi_mean_good, 0xFF4CAF50.toInt())
-            row("51–100", R.string.aqi_moderate, R.string.aqi_mean_moderate, 0xFFFFEB3B.toInt())
-            row("101–150", R.string.aqi_sensitive, R.string.aqi_mean_sensitive, 0xFFFF9800.toInt())
-            row("151–200", R.string.aqi_unhealthy, R.string.aqi_mean_unhealthy, 0xFFF44336.toInt())
-            row("201–300", R.string.aqi_very_unhealthy, R.string.aqi_mean_very, 0xFFAB47BC.toInt())
-            row("301+", R.string.aqi_hazardous, R.string.aqi_mean_hazardous, 0xFFB03052.toInt())
+            row("0–50", R.string.aqi_good, R.string.aqi_mean_good, context.getColor(R.color.aqi_good))
+            row("51–100", R.string.aqi_moderate, R.string.aqi_mean_moderate, context.getColor(R.color.aqi_moderate))
+            row("101–150", R.string.aqi_sensitive, R.string.aqi_mean_sensitive, context.getColor(R.color.aqi_sensitive))
+            row("151–200", R.string.aqi_unhealthy, R.string.aqi_mean_unhealthy, context.getColor(R.color.aqi_unhealthy))
+            row("201–300", R.string.aqi_very_unhealthy, R.string.aqi_mean_very, context.getColor(R.color.aqi_very_unhealthy))
+            row("301+", R.string.aqi_hazardous, R.string.aqi_mean_hazardous, context.getColor(R.color.aqi_hazardous))
             sb.append('\n').append(context.getString(R.string.aqi_scale_note))
             sb.setSpan(
                 ForegroundColorSpan(0xFFFFFFFF.toInt()), 0, sb.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
-
             val dialog = AlertDialog.Builder(context)
                 .setMessage(sb)
                 .setPositiveButton(android.R.string.ok, null)
@@ -479,13 +483,14 @@ class CityPagerAdapter(
                 GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 16f * dens
-                    setColor(0xFF263238.toInt())
+                    setColor(context.getColor(R.color.card_background))
                 }
             )
             dialog.show()
             dialog.findViewById<TextView>(android.R.id.message)
                 ?.setTextColor(0xFFFFFFFF.toInt())
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(0xFF4FC3F7.toInt())
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                ?.setTextColor(context.getColor(R.color.accent_blue))
         }
 
         private fun syncHeaderHeight() {
@@ -807,19 +812,37 @@ class CityPagerAdapter(
             return sb
         }
 
-        /** Категория US AQI: строка + цвет кольца/числа. */
+        /** Категория US AQI: строка + цвет из colors.xml (один источник). */
         private fun aqiCategory(aqi: Int): Pair<Int, Int> = when {
-            aqi <= 50 -> R.string.aqi_good to 0xFF4CAF50.toInt()
-            aqi <= 100 -> R.string.aqi_moderate to 0xFFFFEB3B.toInt()
-            aqi <= 150 -> R.string.aqi_sensitive to 0xFFFF9800.toInt()
-            aqi <= 200 -> R.string.aqi_unhealthy to 0xFFF44336.toInt()
-            aqi <= 300 -> R.string.aqi_very_unhealthy to 0xFFAB47BC.toInt()
-            else -> R.string.aqi_hazardous to 0xFFB03052.toInt()
+            aqi <= 50 -> R.string.aqi_good to context.getColor(R.color.aqi_good)
+            aqi <= 100 -> R.string.aqi_moderate to context.getColor(R.color.aqi_moderate)
+            aqi <= 150 -> R.string.aqi_sensitive to context.getColor(R.color.aqi_sensitive)
+            aqi <= 200 -> R.string.aqi_unhealthy to context.getColor(R.color.aqi_unhealthy)
+            aqi <= 300 -> R.string.aqi_very_unhealthy to context.getColor(R.color.aqi_very_unhealthy)
+            else -> R.string.aqi_hazardous to context.getColor(R.color.aqi_hazardous)
         }
 
         private fun setPollutant(tv: TextView, v: Double?, decimals: Int) {
             tv.text = if (v == null) WeatherFormat.DASH
             else String.format(Locale.US, if (decimals == 0) "%.0f" else "%.1f", v)
+        }
+
+        /** Пояс города: из utcOffsetSeconds провайдера; иначе пояс телефона. */
+        private fun cityTimeZone(data: WeatherData?): TimeZone {
+            val off = data?.utcOffsetSeconds ?: return TimeZone.getDefault()
+            val abs = Math.abs(off)
+            val sign = if (off < 0) "-" else "+"
+            return TimeZone.getTimeZone(
+                String.format(Locale.US, "GMT%s%02d:%02d", sign, abs / 3600, (abs % 3600) / 60)
+            )
+        }
+
+        /** Время в поясе города (как восход/закат в плитках). 0 = неизвестно → прочерк. */
+        private fun cityTime(ms: Long, data: WeatherData?): String {
+            if (ms <= 0L) return WeatherFormat.DASH
+            val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
+            sdf.timeZone = cityTimeZone(data)
+            return sdf.format(Date(ms))
         }
 
         /** Карточка ВСЕГДА видна: без данных = «Нет данных» + прочерки. */
@@ -831,7 +854,7 @@ class CityPagerAdapter(
                 b.aqiUpdated.text = ""
                 b.aqiCategory.text = context.getString(R.string.aqi_no_data)
                 b.aqiCategory.setTextColor(0xFFFFFFFF.toInt())
-                b.aqiRing.setAqi(null, 0xFF78909C.toInt())
+                b.aqiRing.setAqi(null, context.getColor(R.color.aqi_no_data))
                 setPollutant(b.aqiPm25, null, 0)
                 setPollutant(b.aqiPm10, null, 0)
                 setPollutant(b.aqiNo2, null, 0)
@@ -840,9 +863,9 @@ class CityPagerAdapter(
                 setPollutant(b.aqiO3, null, 0)
                 return
             }
-            b.aqiUpdated.text = context.getString(
-                R.string.aqi_updated_at, WeatherFormat.time(aq.time)
-            )
+            b.aqiUpdated.text = if (aq.time > 0L) {
+                context.getString(R.string.aqi_updated_at, cityTime(aq.time, data))
+            } else ""
             val (catRes, color) = aqiCategory(aq.usAqi)
             b.aqiCategory.text = context.getString(catRes)
             b.aqiCategory.setTextColor(0xFFFFFFFF.toInt())
@@ -894,7 +917,8 @@ class CityPagerAdapter(
             }
             val day = isDayNow(data)
             b.textBigTemp.text = WeatherFormat.temp(context, data.temperature)
-            b.textCondition.text = data.description
+            // Надпись погоды — из словаря ru/en, а не из текста провайдера.
+            b.textCondition.text = WeatherIcons.conditionName(context, data.conditionCode)
             b.textFeelsLike.text = context.getString(R.string.feels_like) + " " +
                 WeatherFormat.temp(context, data.feelsLike)
             b.textUpdated.text = WeatherFormat.updatedAgo(
@@ -902,7 +926,11 @@ class CityPagerAdapter(
                 if (data.observationTime > 0) data.observationTime else System.currentTimeMillis()
             )
             applyMini(data)
-            b.sceneView.setWeather(data.conditionCode, day, data.windSpeed, data.windDirection.takeIf { it >= 0 } ?: 0)
+            // Сцена не знает про метку -1: при неизвестном направлении даём 0.
+            b.sceneView.setWeather(
+                data.conditionCode, day, data.windSpeed,
+                data.windDirection.takeIf { it >= 0 } ?: 0
+            )
             b.hourlyStrip.setData(buildHourlyColumns(data))
             b.dailyStrip.setData(data.dailyForecast.map { d ->
                 DailyColumn(
