@@ -16,13 +16,15 @@ import com.v8td.allclear.databinding.PageCityBinding
 import kotlin.math.max
 
 /**
-Прокрутка/тяги страницы (вынесено из CityPagerAdapter без изменения поведения).
-УМНАЯ ШАПКА: высота растёт под фактический текст + мини-строку при любом шрифте.
-КРЮКИ: спейсер высотой с шапку; passThroughBottom для DeckScrollView.
-ТЯГА СЦЕНЫ: зона над мини-строкой, упругий squash + возврат, вибро на пределе.
-Инсеты статус-бара/нав-бара; вибро на краях лент/колоды; стрелки-подсказки;
-пробег солнца при возврате астрономии в поле зрения.
-*/
+ * Прокрутка/тяги страницы (вынесено из CityPagerAdapter без изменения поведения).
+ * УМНАЯ ШАПКА: высота растёт под фактический текст + мини-строку при любом шрифте.
+ * КРЮКИ: спейсер высотой с шапку; passThroughBottom для DeckScrollView.
+ * ТЯГА СЦЕНЫ: зона над мини-строкой, упругий squash + возврат, вибро на пределе.
+ * Инсеты статус-бара/нав-бара; вибро на краях лент/колоды; стрелки-подсказки;
+ * пробег солнца при возврате астрономии в поле зрения.
+ * ПОСЛЕ РАЗДЕЛЕНИЯ page_city.xml: ленты, подсказки и астрономия адресуются
+ * через include-биндинги карточек (cardHourly/cardDaily/cardAstronomy).
+ */
 class PageScrollRig(private val b: PageCityBinding) {
 
     private var scrollListenersAttached = false
@@ -186,11 +188,11 @@ class PageScrollRig(private val b: PageCityBinding) {
     }
 
     private fun checkAstronomyVisibility() {
-        val card = b.cardAstronomy
+        val card = b.cardAstronomy.root
         if (card.height <= 0) return
         val vis = card.getGlobalVisibleRect(visibleRect) &&
             visibleRect.height() > card.height / 3
-        if (vis && !astronomyWasVisible) b.sunArcView.replay()
+        if (vis && !astronomyWasVisible) b.cardAstronomy.sunArcView.replay()
         astronomyWasVisible = vis
     }
 
@@ -203,8 +205,8 @@ class PageScrollRig(private val b: PageCityBinding) {
             View.OVER_SCROLL_NEVER
         }
         b.scrollContent.overScrollMode = rubber
-        b.hourlyScroll.overScrollMode = rubber
-        b.dailyScroll.overScrollMode = rubber
+        b.cardHourly.hourlyScroll.overScrollMode = rubber
+        b.cardDaily.dailyScroll.overScrollMode = rubber
         val haptic = { triggerEdgeHaptic() }
         fun attachHorizontal(
             hsv: HorizontalScrollView,
@@ -246,8 +248,12 @@ class PageScrollRig(private val b: PageCityBinding) {
                 checkAstronomyVisibility()
             }
         }
-        attachHorizontal(b.hourlyScroll, b.hourlyHint, b.hourlyStrip)
-        attachHorizontal(b.dailyScroll, b.dailyHint, b.dailyStrip)
+        attachHorizontal(
+            b.cardHourly.hourlyScroll, b.cardHourly.hourlyHint, b.cardHourly.hourlyStrip
+        )
+        attachHorizontal(
+            b.cardDaily.dailyScroll, b.cardDaily.dailyHint, b.cardDaily.dailyStrip
+        )
         attachVertical(b.scrollContent)
     }
 }
