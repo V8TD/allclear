@@ -18,7 +18,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.v8td.allclear.R
 import com.v8td.allclear.data.WeatherData
-import com.v8td.allclear.databinding.PageCityBinding
+import com.v8td.allclear.databinding.CardAqiBinding
 import com.v8td.allclear.util.WeatherFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -26,19 +26,21 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
-Карточка качества воздуха (вынесено из CityPagerAdapter).
-Карточка ВСЕГДА видна; без данных = «Нет данных» + прочерки. CO целым (µg/m³).
-Время «Обновлено в…» — в поясе города. Цвета категорий — из colors.xml.
-ГЕОМЕТРИЯ БЕЗ ЗАМЕРОВ (фиксированные константы, не зависят от порядка layout):
-- подпись под кольцом: отступ -14dp (вплотную к дуге, в зону разрыва);
-- строка «Единицы:…»: отступ 8dp под таблицей, по горизонтали центрируется по
-  ВИДИМОЙ части таблицы (ширина = правый край чисел, считается после заполнения).
-При шрифтах 13sp/22sp вторая строка «воздуха» совпадает с линией «Единицы»
-по построению. Тап по кольцу/категории/подписи = легенда.
-*/
+ * Карточка качества воздуха (вынесено из CityPagerAdapter).
+ * Карточка ВСЕГДА видна; без данных = «Нет данных» + прочерки. CO целым (µg/m³).
+ * Время «Обновлено в…» — в поясе города. Цвета категорий — из colors.xml.
+ * ГЕОМЕТРИЯ БЕЗ ЗАМЕРОВ (фиксированные константы, не зависят от порядка layout):
+ * подпись под кольцом: отступ -14dp (вплотную к дуге, в зону разрыва);
+ * строка «Единицы:…»: отступ 8dp под таблицей, по горизонтали центрируется по
+ * ВИДИМОЙ части таблицы (ширина = правый край чисел, считается после заполнения).
+ * При шрифтах 13sp/22sp вторая строка «воздуха» совпадает с линией «Единицы»
+ * по построению. Тап по кольцу/категории/подписи = легенда.
+ * ПОСЛЕ РАЗДЕЛЕНИЯ page_city.xml: работает с адресной книгой самой карточки
+ * (CardAqiBinding), внутренний код не менялся.
+ */
 class AqiCardBinder(
     private val context: Context,
-    private val b: PageCityBinding
+    private val b: CardAqiBinding
 ) {
 
     companion object {
@@ -195,7 +197,7 @@ class AqiCardBinder(
 
     fun bind(data: WeatherData?) {
         val aq = data?.airQuality
-        b.cardAqi.visibility = View.VISIBLE
+        b.root.visibility = View.VISIBLE
         if (aq == null) {
             b.aqiUpdated.text = ""
             b.aqiCategory.text = context.getString(R.string.aqi_no_data)
