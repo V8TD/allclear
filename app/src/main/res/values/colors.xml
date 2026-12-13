@@ -21,6 +21,16 @@
     <color name="accent_orange">#FFFF9800</color>
     <color name="accent_blue">#FF4FC3F7</color>
 
+    <!-- AQI: ОДИН источник цветов категорий (кольцо, слово категории, легенда).
+         Меняешь здесь — меняется везде. Серый = данных нет. -->
+    <color name="aqi_good">#FF4CAF50</color>
+    <color name="aqi_moderate">#FFFFEB3B</color>
+    <color name="aqi_sensitive">#FFFF9800</color>
+    <color name="aqi_unhealthy">#FFF44336</color>
+    <color name="aqi_very_unhealthy">#FFAB47BC</color>
+    <color name="aqi_hazardous">#FFB03052</color>
+    <color name="aqi_no_data">#FF78909C</color>
+
     <!-- Палитры сцены: небо верх/низ, холм дальний/ближний -->
     <color name="scene_clear_day_top">#FF4A90D9</color>
     <color name="scene_clear_day_bottom">#FFA8D0F0</color>
