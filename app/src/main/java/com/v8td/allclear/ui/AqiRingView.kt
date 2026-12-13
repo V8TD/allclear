@@ -7,19 +7,21 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import com.v8td.allclear.R
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Кольцо качества воздуха: светлая дорожка с разрывом снизу (70°, дуга длиннее),
- * цветная дуга-указатель. СТЫК: косой прямой срез с обеих сторон, ОДИН и тот же
- * наклон для цвета и для дорожки + узкий зазор. Крайние концы скруглены.
- * Внутри: крупные цифры по центру (чуть выше центра), под ними AQI.
- * Подпись «Индекс качества воздуха» — TextView под кольцом (вторая строка
- * «воздуха» выравнивается адаптером по строке «Единицы:…»).
- * null/0 = данных нет: ровная дорожка + прочерк.
- */
+Кольцо качества воздуха: светлая дорожка с разрывом снизу (70°, дуга длиннее),
+цветная дуга-указатель. СТЫК: косой прямой срез с обеих сторон, ОДИН и тот же
+наклон для цвета и для дорожки + узкий зазор. Крайние концы скруглены.
+Внутри: крупные цифры по центру (чуть выше центра), под ними AQI.
+Подпись «Индекс качества воздуха» — TextView под кольцом (вторая строка
+«воздуха» выравнивается адаптером по строке «Единицы:…»).
+null/0 = данных нет: ровная дорожка + прочерк.
+Цвета категорий и дорожки — из colors.xml (один источник на всё приложение).
+*/
 class AqiRingView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -37,7 +39,7 @@ class AqiRingView @JvmOverloads constructor(
     private val colorPath = Path()
     private val trackPath = Path()
     private var aqi: Int? = null
-    private var ringColor = 0xFF4CAF50.toInt()
+    private var ringColor = context.getColor(R.color.aqi_good)
 
     companion object {
         private const val GAP_DEG = 70f
@@ -52,15 +54,15 @@ class AqiRingView @JvmOverloads constructor(
         trackPaint.style = Paint.Style.STROKE
         trackPaint.strokeWidth = 4.5f * d
         trackPaint.strokeCap = Paint.Cap.ROUND
-        trackPaint.color = 0xB3FFFFFF.toInt()
+        trackPaint.color = context.getColor(R.color.white_70)
         trackFill.style = Paint.Style.FILL
-        trackFill.color = 0xB3FFFFFF.toInt()
+        trackFill.color = context.getColor(R.color.white_70)
         colorFill.style = Paint.Style.FILL
         numPaint.textSize = 36f * d
         numPaint.textAlign = Paint.Align.CENTER
         labelPaint.textSize = 9.5f * d
         labelPaint.textAlign = Paint.Align.CENTER
-        labelPaint.color = 0xFFB0BEC5.toInt()
+        labelPaint.color = context.getColor(R.color.card_header_text)
     }
 
     fun setAqi(value: Int?, color: Int) {
