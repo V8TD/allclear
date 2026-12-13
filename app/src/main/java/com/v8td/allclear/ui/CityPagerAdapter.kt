@@ -19,10 +19,12 @@ import java.util.Calendar
 /**
 Страницы городов. ПОСЛЕ РАЗДЕЛЕНИЯ: здесь только каркас страниц и шапка/астрономия.
 Вынесено дословно (поведение не меняется):
-- AqiCardBinder — карточка воздуха (бинд, легенда, геометрия, время города);
+- AqiCardBinder — карточка воздуха (бинд, легенда, фикс-геометрия, время города);
 - MiniRowBinder — мини-строка под шапкой;
 - PageScrollRig — крюки, тяга сцены, insets, вибро, подсказки, пробег солнца;
 - HourlyColumnsBuilder — колонки почасовой ленты с маркерами.
+Геометрия AQI больше НЕ выравнивается замерами: слушателей layout на «Единицы»
+и подпись нет, отступы ставит AqiCard.setup() один раз (константы).
 Роли карточек: три точки перед названием = меню ролей; занятая роль = обмен;
 порядок в card_slots; textAsOf всегда последний.
 Надпись погоды в шапке — из словаря ru/en; сцена при неизвестном направлении (-1)
@@ -145,12 +147,6 @@ class CityPagerAdapter(
             setupCardChoosers()
             aqiCard.setup()
             ensureCardOrder()
-            binding.aqiUnits.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                aqiCard.align()
-            }
-            binding.aqiRingCaption.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                aqiCard.align()
-            }
         }
 
         private fun cardKeys(): MutableList<String> {
@@ -283,7 +279,7 @@ class CityPagerAdapter(
                 bindAstronomy(null)
                 aqiCard.bind(null)
                 b.textAsOf.text = diagnosticText ?: ""
-                b.root.post { rig.syncHeaderHeight(); aqiCard.align() }
+                b.root.post { rig.syncHeaderHeight() }
                 return
             }
             val day = isDayNow(data)
@@ -325,7 +321,7 @@ class CityPagerAdapter(
                 R.string.as_of,
                 WeatherFormat.shortDate(asOfTime) + ", " + WeatherFormat.time(asOfTime)
             )
-            b.root.post { rig.syncHeaderHeight(); aqiCard.align() }
+            b.root.post { rig.syncHeaderHeight() }
         }
 
         private fun bindAstronomy(data: WeatherData?) {
