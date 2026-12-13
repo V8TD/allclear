@@ -21,6 +21,6 @@
     <string name="aqi_mean_sensitive">чувствительным лучше меньше быть на улице</string>
     <string name="aqi_mean_unhealthy">всем стоит сократить время на улице</string>
     <string name="aqi_mean_very">лучше оставаться дома</string>
-    <string name="aqi_mean_hazardous">опасно, без нужды не выходите</string>
+    <string name="aqi_mean_hazardous">без нужды не выходите</string>
     <string name="aqi_scale_note">Числа слева — концентрации примесей: чем меньше, тем лучше.</string>
 </resources>
