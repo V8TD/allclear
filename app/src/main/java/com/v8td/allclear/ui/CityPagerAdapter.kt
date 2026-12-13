@@ -52,14 +52,16 @@ import kotlin.math.roundToInt
 Астрономия: пробег солнца при возврате карточки в поле зрения и при смене города.
 РОЛИ КАРТОЧЕК: три точки перед названием = меню ролей; занятая роль = обмен местами;
 порядок в card_slots; textAsOf всегда последний.
-AQI: карточка ВСЕГДА видна; верх кольца = верх содержимого карточки;
-подпись под кольцом НЕ двигается (всегда под кольцом, не наползает на него);
-строка «Единицы:…» опускается так, чтобы её базовая линия совпала со второй
-строкой подписи («воздуха») — выравнивание по экранным координатам.
+AQI: карточка ВСЕГДА видна; верх кольца = верх содержимого карточки.
+ПОДПИСЬ под кольцом двигается САМА (компактно, как в эталонном кропе): её вторая
+строка («воздуха») садится на базовую линию «Единицы:…», но НЕ выше штатного
+места под кольцом (2dp) — наползание на кольцо невозможно. Таблица и «Единицы»
+не опускаются → карточка без лишней пустоты.
+«Единицы:…» центрируется по ВИДИМОЙ части таблицы (от PM2.5 до правого края
+последнего числа), ширина считается в пикселях по фактическому тексту.
 Тап по кольцу/категории/подписи = легенда.
-Время AQI показываем в поясе города; надпись погоды в шапке — из словаря ru/en;
-цвета AQI — из colors.xml; CO показываем целым (µg/m³).
-Сцена при неизвестном направлении ветра (-1) получает 0.
+Время AQI в поясе города; надпись шапки из словаря ru/en; цвета AQI из colors.xml;
+CO целым (µg/m³). Сцена при неизвестном направлении (-1) получает 0.
 */
 class CityPagerAdapter(
     private val context: Context
@@ -403,37 +405,61 @@ class CityPagerAdapter(
             binding.aqiRing.contentDescription = context.getString(R.string.aqi_scale_title)
         }
 
+        /** Правый край ВИДИМОЙ таблицы: правый край самого длинного числа 2-й колонки. */
+        private fun tableInkRight(): Int {
+            val b = binding
+            var right = 0f
+            for (tv in arrayOf(b.aqiPm10, b.aqiSo2, b.aqiO3)) {
+                val w = tv.paint.measureText(tv.text.toString())
+                right = maxOf(right, tv.left + w)
+            }
+            for (tv in arrayOf(b.aqiPm25, b.aqiNo2, b.aqiCo)) {
+                val w = tv.paint.measureText(tv.text.toString())
+                right = maxOf(right, tv.left + w)
+            }
+            return right.toInt()
+        }
+
         /**
-         * Кольцо и подпись под ним НЕ двигаются: подпись всегда стоит под кольцом
-         * (отступ 2dp) и не может наползти на кольцо.
-         * Строка «Единицы:…» в левом столбике опускается так, чтобы её базовая линия
-         * совпала со второй строкой подписи («воздуха»). Выравнивание по ЭКРАННЫМ
-         * координатам (getLocationInWindow + delta), не зависит от отступов/родителей.
+         * Компактная схема (как в эталонном кропе):
+         * 1) «Единицы:…» стоит на естественном месте (8dp) и центрируется по ВИДИМОЙ
+         *    части таблицы (ширина = правый край чисел), не по пустой ширине столбика.
+         * 2) Подпись под кольцом двигается САМА: её вторая строка садится на базовую
+         *    линию «Единицы», но НЕ выше штатного места (2dp под кольцом) — на кольцо
+         *    не наползает. Таблица не опускается → карточка компактная.
+         * Выравнивание по ЭКРАННЫМ координатам (getLocationInWindow + delta).
          */
         private fun alignAqiColumn() {
             val b = binding
             val dens = b.root.resources.displayMetrics.density
-            val cap = b.aqiRingCaption
-            val capLp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
-            val capDefault = (2f * dens).toInt()
-            if (capLp.topMargin != capDefault) {
-                capLp.topMargin = capDefault
-                cap.layoutParams = capLp
+            val units = b.aqiUnits
+            val uLp = units.layoutParams as? LinearLayout.LayoutParams ?: return
+            val uDefault = (8f * dens).toInt()
+            var unitsChanged = false
+            if (uLp.topMargin != uDefault) {
+                uLp.topMargin = uDefault
+                unitsChanged = true
             }
+            val ink = tableInkRight()
+            if (ink > 0 && uLp.width != ink) {
+                uLp.width = ink
+                unitsChanged = true
+            }
+            if (unitsChanged) units.layoutParams = uLp
+
+            val cap = b.aqiRingCaption
+            val cLp = cap.layoutParams as? LinearLayout.LayoutParams ?: return
+            val cDefault = (2f * dens).toInt()
             val layout = cap.layout ?: return
             if (layout.lineCount < 2) return
-            val units = b.aqiUnits
             if (units.height == 0 || cap.height == 0) return
             units.getLocationInWindow(locA)
             cap.getLocationInWindow(locB)
-            val delta = (locB[1] + layout.getLineBaseline(1)) - (locA[1] + units.baseline)
-            if (delta == 0) return
-            val lp = units.layoutParams as? LinearLayout.LayoutParams ?: return
-            val minMargin = (8f * dens).toInt()
-            val next = maxOf(minMargin, lp.topMargin + delta)
-            if (next == lp.topMargin) return
-            lp.topMargin = next
-            units.layoutParams = lp
+            val delta = (locA[1] + units.baseline) - (locB[1] + layout.getLineBaseline(1))
+            val next = maxOf(cDefault, cLp.topMargin + delta)
+            if (next == cLp.topMargin) return
+            cLp.topMargin = next
+            cap.layoutParams = cLp
         }
 
         /** Цветной квадратик для легенды (скруглённый, размер в px). */
