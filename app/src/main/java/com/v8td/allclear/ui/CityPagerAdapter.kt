@@ -17,19 +17,22 @@ import com.v8td.allclear.util.WeatherFormat
 import java.util.Calendar
 
 /**
-Страницы городов. ПОСЛЕ РАЗДЕЛЕНИЯ: здесь только каркас страниц и шапка/астрономия.
-Вынесено дословно (поведение не меняется):
-- AqiCardBinder — карточка воздуха (бинд, легенда, фикс-геометрия, время города);
-- MiniRowBinder — мини-строка под шапкой;
-- PageScrollRig — крюки, тяга сцены, insets, вибро, подсказки, пробег солнца;
-- HourlyColumnsBuilder — колонки почасовой ленты с маркерами.
-Геометрия AQI больше НЕ выравнивается замерами: слушателей layout на «Единицы»
-и подпись нет, отступы ставит AqiCard.setup() один раз (константы).
-Роли карточек: три точки перед названием = меню ролей; занятая роль = обмен;
-порядок в card_slots; textAsOf всегда последний.
-Надпись погоды в шапке — из словаря ru/en; сцена при неизвестном направлении (-1)
-получает 0.
-*/
+ * Страницы городов. ПОСЛЕ РАЗДЕЛЕНИЯ: здесь только каркас страниц и шапка/астрономия.
+ * Вынесено дословно (поведение не меняется):
+ * AqiCardBinder — карточка воздуха (бинд, легенда, фикс-геометрия, время города);
+ * MiniRowBinder — мини-строка под шапкой;
+ * PageScrollRig — крюки, тяга сцены, insets, вибро, подсказки, пробег солнца;
+ * HourlyColumnsBuilder — колонки почасовой ленты с маркерами.
+ * РАЗДЕЛЕНИЕ page_city.xml: пять карточек уехали в отдельные файлы разметки и
+ * подключены через include; адреса стали на уровень глубже:
+ * binding.cardHourly.hourlyStrip, binding.cardAstronomy.sunArcView и т.д.
+ * Геометрия AQI больше НЕ выравнивается замерами: слушателей layout на «Единицы»
+ * и подпись нет, отступы ставит AqiCard.setup() один раз (константы).
+ * Роли карточек: три точки перед названием = меню ролей; занятая роль = обмен;
+ * порядок в card_slots; textAsOf всегда последний.
+ * Надпись погоды в шапке — из словаря ru/en; сцена при неизвестном направлении (-1)
+ * получает 0.
+ */
 class CityPagerAdapter(
     private val context: Context
 ) : RecyclerView.Adapter<CityPagerAdapter.PageHolder>() {
@@ -67,9 +70,9 @@ class CityPagerAdapter(
             val pos = holder.bindingAdapterPosition
             val live = pos == position && isResumed
             holder.binding.sceneView.setRunning(live)
-            holder.binding.hourlyStrip.setAnimating(live)
-            holder.binding.dailyStrip.setAnimating(live)
-            if (live) holder.binding.sunArcView.replay()
+            holder.binding.cardHourly.hourlyStrip.setAnimating(live)
+            holder.binding.cardDaily.dailyStrip.setAnimating(live)
+            if (live) holder.binding.cardAstronomy.sunArcView.replay()
         }
     }
 
@@ -90,8 +93,8 @@ class CityPagerAdapter(
         lm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int = if (position == 0) 2 else 1
         }
-        binding.detailsGrid.layoutManager = lm
-        binding.detailsGrid.adapter = holder.tilesAdapter
+        binding.cardDetails.detailsGrid.layoutManager = lm
+        binding.cardDetails.detailsGrid.adapter = holder.tilesAdapter
         return holder
     }
 
@@ -100,16 +103,16 @@ class CityPagerAdapter(
         holders[holder.bindingAdapterPosition] = holder
         val live = holder.bindingAdapterPosition == activePosition && resumed
         holder.binding.sceneView.setRunning(live)
-        holder.binding.hourlyStrip.setAnimating(live)
-        holder.binding.dailyStrip.setAnimating(live)
+        holder.binding.cardHourly.hourlyStrip.setAnimating(live)
+        holder.binding.cardDaily.dailyStrip.setAnimating(live)
     }
 
     override fun onViewDetachedFromWindow(holder: PageHolder) {
         val pos = holder.bindingAdapterPosition
         if (pos != RecyclerView.NO_POSITION) holders.remove(pos)
         holder.binding.sceneView.setRunning(false)
-        holder.binding.hourlyStrip.setAnimating(false)
-        holder.binding.dailyStrip.setAnimating(false)
+        holder.binding.cardHourly.hourlyStrip.setAnimating(false)
+        holder.binding.cardDaily.dailyStrip.setAnimating(false)
         super.onViewDetachedFromWindow(holder)
     }
 
@@ -120,18 +123,17 @@ class CityPagerAdapter(
         holders[position] = holder
         val live = position == activePosition && resumed
         holder.binding.sceneView.setRunning(live)
-        holder.binding.hourlyStrip.setAnimating(live)
-        holder.binding.dailyStrip.setAnimating(live)
+        holder.binding.cardHourly.hourlyStrip.setAnimating(live)
+        holder.binding.cardDaily.dailyStrip.setAnimating(live)
     }
 
     inner class PageHolder(val binding: PageCityBinding) :
         RecyclerView.ViewHolder(binding.root) {
-
         val tilesAdapter = DetailTilesAdapter(context)
         private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
         private var lastData: WeatherData? = null
         private val rig = PageScrollRig(binding)
-        private val aqiCard = AqiCardBinder(context, binding)
+        private val aqiCard = AqiCardBinder(context, binding.cardAqi)
         private val miniRow = MiniRowBinder(context, binding) { applyMiniRow(lastData) }
 
         private fun applyMiniRow(data: WeatherData?) {
@@ -166,11 +168,11 @@ class CityPagerAdapter(
         }
 
         private fun cardView(key: String): View = when (key) {
-            "hourly" -> binding.cardHourly
-            "daily" -> binding.cardDaily
-            "aqi" -> binding.cardAqi
-            "details" -> binding.cardDetails
-            else -> binding.cardAstronomy
+            "hourly" -> binding.cardHourly.root
+            "daily" -> binding.cardDaily.root
+            "aqi" -> binding.cardAqi.root
+            "details" -> binding.cardDetails.root
+            else -> binding.cardAstronomy.root
         }
 
         private fun roleLabel(key: String): String = context.getString(
@@ -200,11 +202,11 @@ class CityPagerAdapter(
         private fun setupCardChoosers() {
             val dens = binding.root.resources.displayMetrics.density
             val headers = listOf(
-                binding.headerHourly to "hourly",
-                binding.headerDaily to "daily",
-                binding.headerAqi to "aqi",
-                binding.headerDetails to "details",
-                binding.headerAstronomy to "astronomy"
+                binding.cardHourly.headerHourly to "hourly",
+                binding.cardDaily.headerDaily to "daily",
+                binding.cardAqi.headerAqi to "aqi",
+                binding.cardDetails.headerDetails to "details",
+                binding.cardAstronomy.headerAstronomy to "astronomy"
             )
             for ((header, key) in headers) {
                 header.setCompoundDrawablesRelativeWithIntrinsicBounds(
@@ -272,9 +274,9 @@ class CityPagerAdapter(
                 b.textUpdated.text = context.getString(R.string.loading)
                 applyMiniRow(null)
                 b.sceneView.setWeather(3200, true, 0.0, 0)
-                b.hourlyStrip.setData(emptyList())
-                b.dailyStrip.setData(emptyList())
-                b.sunArcView.setSunTimes(0L, 0L)
+                b.cardHourly.hourlyStrip.setData(emptyList())
+                b.cardDaily.dailyStrip.setData(emptyList())
+                b.cardAstronomy.sunArcView.setSunTimes(0L, 0L)
                 tilesAdapter.submit(null)
                 bindAstronomy(null)
                 aqiCard.bind(null)
@@ -296,8 +298,8 @@ class CityPagerAdapter(
                 data.conditionCode, day, data.windSpeed,
                 data.windDirection.takeIf { it >= 0 } ?: 0
             )
-            b.hourlyStrip.setData(HourlyColumnsBuilder.build(context, data))
-            b.dailyStrip.setData(data.dailyForecast.map { d ->
+            b.cardHourly.hourlyStrip.setData(HourlyColumnsBuilder.build(context, data))
+            b.cardDaily.dailyStrip.setData(data.dailyForecast.map { d ->
                 DailyColumn(
                     day = WeatherFormat.dayLabel(context, d.date),
                     date = WeatherFormat.shortDate(d.date),
@@ -327,19 +329,21 @@ class CityPagerAdapter(
         private fun bindAstronomy(data: WeatherData?) {
             val b = binding
             if (data == null) {
-                b.textDayLength.text = ""
-                b.textMoonPhase.text = WeatherFormat.moonPhaseName(context)
-                b.moonView.setPhase(WeatherFormat.moonIllumination(), waxing = true)
-                b.sunArcView.setSunTimes(0L, 0L)
+                b.cardAstronomy.textDayLength.text = ""
+                b.cardAstronomy.textMoonPhase.text = WeatherFormat.moonPhaseName(context)
+                b.cardAstronomy.moonView.setPhase(WeatherFormat.moonIllumination(), waxing = true)
+                b.cardAstronomy.sunArcView.setSunTimes(0L, 0L)
                 return
             }
-            b.textDayLength.text = context.getString(R.string.day_length) + ": " +
+            b.cardAstronomy.textDayLength.text = context.getString(R.string.day_length) + ": " +
                 WeatherFormat.dayLength(context, data.sunrise, data.sunset)
-            b.textMoonPhase.text = WeatherFormat.moonPhaseName(context)
+            b.cardAstronomy.textMoonPhase.text = WeatherFormat.moonPhaseName(context)
             val phaseIndex = WeatherFormat.moonPhaseIndex()
-            b.moonView.setPhase(WeatherFormat.moonIllumination(), waxing = phaseIndex in 1..3)
-            b.sunArcView.setSunTimes(data.sunrise, data.sunset)
-            b.sunArcView.replay()
+            b.cardAstronomy.moonView.setPhase(
+                WeatherFormat.moonIllumination(), waxing = phaseIndex in 1..3
+            )
+            b.cardAstronomy.sunArcView.setSunTimes(data.sunrise, data.sunset)
+            b.cardAstronomy.sunArcView.replay()
         }
 
         private fun isDayNow(data: WeatherData): Boolean {
