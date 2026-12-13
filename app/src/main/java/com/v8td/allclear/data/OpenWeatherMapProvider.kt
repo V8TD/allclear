@@ -5,11 +5,13 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * OWM 2.5 (weather + forecast cnt=40). One Call 3.0 НЕ используем.
- * БЛОК C: ветер/направление из wind 3-часовых; мм = rain.3h + snow.3h;
- * дневные агрегируются.
- * ПЛИТКИ +5: часовой пояс из city.timezone (секунды). Высоты у OWM нет.
- */
+OWM 2.5 (weather + forecast cnt=40). One Call 3.0 НЕ используем.
+БЛОК C: ветер/направление из wind 3-часовых; мм = rain.3h + snow.3h;
+дневные агрегируются.
+ПЛИТКИ +5: часовой пояс из city.timezone (секунды). Высоты у OWM нет.
+Комплект 3: день/ночь ТЕКУЩЕЙ погоды — по значку (суффикс d/n), а не всегда «день»;
+отсутствующее направление ветра = -1 (прочерк в UI, компас без стрелки).
+*/
 class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider() {
 
     override val name: String = "OpenWeatherMap"
@@ -29,7 +31,11 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
         val forecast = fetchJson(
             "$FORECAST_URL?lat=$la&lon=$lo&appid=$apiKey&units=metric&lang=ru&cnt=40"
         ) ?: return null
-        return try { mergeResponses(current, forecast) } catch (e: Exception) { null }
+        return try {
+            mergeResponses(current, forecast)
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun blockMm(item: JSONObject): Double? {
@@ -46,6 +52,10 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
         val weatherArr = current.getJSONArray("weather")
         val sys = current.getJSONObject("sys")
         val owmId = if (weatherArr.length() > 0) weatherArr.getJSONObject(0).getInt("id") else 800
+        // День/ночь текущей погоды — по значку OWM (01d/01n и т.п.), а не «всегда день».
+        val currentIcon = if (weatherArr.length() > 0)
+            weatherArr.getJSONObject(0).optString("icon", "01d") else "01d"
+        val currentIsDay = currentIcon.endsWith("d")
         val description = if (weatherArr.length() > 0)
             weatherArr.getJSONObject(0).getString("description") else "Нет данных"
         // ПЛИТКИ +5: пояс города; null, если API не отдал.
@@ -136,12 +146,13 @@ class OpenWeatherMapProvider(private val apiKey: String) : BaseWeatherProvider()
         return WeatherData(
             temperature = main.getDouble("temp"),
             feelsLike = main.optDouble("feels_like", main.getDouble("temp")),
-            conditionCode = owmIdToYahoo(owmId, true),
+            conditionCode = owmIdToYahoo(owmId, currentIsDay),
             description = description.replaceFirstChar { it.uppercase() },
             humidity = main.optInt("humidity", 0),
             windSpeed = wind.optDouble("speed", 0.0),
             windGust = wind.optDoubleOrNull("gust"),
-            windDirection = wind.optInt("deg", 0),
+            // deg может отсутствовать (штиль/нет данных): -1 = прочерк, компас без стрелки.
+            windDirection = wind.optInt("deg", -1),
             pressure = main.optDouble("pressure", 0.0),
             visibility = current.optDoubleOrNull("visibility")?.div(1000.0),
             uvIndex = null,
