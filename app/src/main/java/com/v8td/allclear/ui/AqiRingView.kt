@@ -98,7 +98,7 @@ class AqiRingView @JvmOverloads constructor(
         if (v == null || v <= 0) {
             canvas.drawArc(centerRect, START_DEG, SWEEP_DEG, false, trackPaint)
         } else {
-            val sweep = SWEEP_DEG * v / 200f
+            val sweep = SWEEP_DEG * v / 100f
             val end = START_DEG + sweep
             val gapDeg = Math.toDegrees((2.2f * d / r).toDouble()).toFloat()
             val w = end + gapDeg
