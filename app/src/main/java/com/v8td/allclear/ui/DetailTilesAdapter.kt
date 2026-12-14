@@ -272,7 +272,7 @@ class DetailTilesAdapter(private val context: Context) :
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val tile = tiles[position]
         val labelLp = holder.binding.tileLabel.layoutParams as LinearLayout.LayoutParams
-        labelLp.gravity = if (position == 0) Gravity.CENTER_HORIZONTAL else Gravity.START
+        labelLp.gravity = Gravity.START
         holder.binding.tileLabel.layoutParams = labelLp
         holder.binding.tileLabel.text = tile.label
         holder.binding.tileValue.maxLines =
