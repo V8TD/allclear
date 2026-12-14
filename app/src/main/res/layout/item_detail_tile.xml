@@ -65,7 +65,6 @@
             android:text="@string/no_data"
             android:textAppearance="@style/TextAppearance.AllClear.TileValue" />
     </LinearLayout>
-    </LinearLayout>
 
     <ImageView
         android:id="@+id/tileIcon"
