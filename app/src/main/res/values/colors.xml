@@ -26,7 +26,7 @@
     <color name="aqi_moderate">#FFE5FF00</color>
     <color name="aqi_sensitive">#FFFFAA00</color>
     <color name="aqi_unhealthy">#FFFF5500</color>
-    <color name="aqi_very_unhealthy">#FFE00000</color>
+    <color name="aqi_very_unhealthy">#FFFF0000</color>
     <color name="aqi_hazardous">#FFB80000</color>
     <color name="aqi_no_data">#FF78909C</color>
     <!-- Палитры сцены: небо верх/низ, холм дальний/ближний -->
