@@ -22,12 +22,12 @@
          Линейка v13 (утверждена Виктором): зелёный → лайм → янтарный →
          оранжевый → яркий красный → тёмно-красный; последние три разведены
          по тону и светлоте, чтобы не сливаться на тёмном фоне. -->
-    <color name="aqi_good">#FF00CB00</color>
-    <color name="aqi_moderate">#FF00FF00</color>
-    <color name="aqi_sensitive">#FFFFCC00</color>
-    <color name="aqi_unhealthy">#FFFF5500</color>
-    <color name="aqi_very_unhealthy">#FFFF2500</color>
-    <color name="aqi_hazardous">#FFB80000</color>
+    <color name="aqi_good">#FF00E400</color>
+    <color name="aqi_moderate">#FFFFEE00</color>
+    <color name="aqi_sensitive">#FFFF8800</color>
+    <color name="aqi_unhealthy">#FFFF2222</color>
+    <color name="aqi_very_unhealthy">#FFB535FF</color>
+    <color name="aqi_hazardous">#FFC9184A</color>
     <color name="aqi_no_data">#FF78909C</color>
     <!-- Палитры сцены: небо верх/низ, холм дальний/ближний -->
     <color name="scene_clear_day_top">#FF4A90D9</color>
