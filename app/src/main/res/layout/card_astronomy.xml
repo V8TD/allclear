@@ -62,10 +62,15 @@
 
             <TextView
                 android:id="@+id/textDayLength"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="6dp"
                 android:gravity="start"
+                android:maxLines="1"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="12sp"
+                android:autoSizeMaxTextSize="16sp"
+                android:autoSizeStepGranularity="1sp"
                 android:textColor="@color/white"
                 android:textSize="16sp" />
 
