@@ -19,15 +19,15 @@
     <color name="accent_blue">#FF4FC3F7</color>
     <!-- AQI: ОДИН источник цветов категорий (кольцо, цифра кольца, квадратики
          легенды). Меняешь здесь — меняется везде. Серый = данных нет.
-         Палитра Виктора: зелёный → лайм → янтарный → красно-оранжевый →
-         тёмно-красный. Красный #D40000 для ступени 201–300 вставлен ассистентом
-         (ступеней шесть, цветов Виктор дал пять); заменяется одной строкой. -->
+         Линейка v13 (утверждена Виктором): зелёный → лайм → янтарный →
+         оранжевый → яркий красный → тёмно-красный; последние три разведены
+         по тону и светлоте, чтобы не сливаться на тёмном фоне. -->
     <color name="aqi_good">#FF00CB00</color>
     <color name="aqi_moderate">#FFE5FF00</color>
     <color name="aqi_sensitive">#FFFFB100</color>
-    <color name="aqi_unhealthy">#FFFF3600</color>
-    <color name="aqi_very_unhealthy">#FFD40000</color>
-    <color name="aqi_hazardous">#FFBE0000</color>
+    <color name="aqi_unhealthy">#FFFF6D00</color>
+    <color name="aqi_very_unhealthy">#FFE00000</color>
+    <color name="aqi_hazardous">#FF8B0000</color>
     <color name="aqi_no_data">#FF78909C</color>
     <!-- Палитры сцены: небо верх/низ, холм дальний/ближний -->
     <color name="scene_clear_day_top">#FF4A90D9</color>
