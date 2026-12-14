@@ -7,13 +7,13 @@ import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RoundRectShape
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.text.style.ImageSpan
 import android.text.style.LeadingMarginSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.text.style.TabStopSpan
-import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -40,10 +40,12 @@ import java.util.TimeZone
  * по построению. Тап по кольцу/категории/подписи = легенда.
  * ЛЕГЕНДА (окно шкалы), порядок СТАРЫЙ ПРОВЕРЕННЫЙ: текст собирается ЦЕЛИКОМ
  * ДО создания окна, окно рождается с текстом (пустым быть не может).
- * Колонки без заглядывания в шрифт окна: квадратики 14dp ровной колонкой;
- * левый край цифр x0 = квадратик + 6dp (чистая арифметика точек в пиксели);
- * диапазоны моноширинным шрифтом дополнены пробелами до 7 знаков — цифры и
- * имена во всех строках стоят колонками сами по себе, без замеров;
+ * Колонки без замеров шрифта окна (вариант 2 по выбору Виктора: родной шрифт):
+ * квадратики 14dp ровной колонкой; левый край цифр x0 = квадратик + 6dp
+ * (чистая арифметика точек в пиксели); левый край имён x1 = x0 + ширина самого
+ * широкого диапазона, измеренная жирным при ЗАПАСНЫХ 20sp: фактический шрифт
+ * окна меньше — тогда между колонкой и именами просто чуть больше воздуха,
+ * зато ровность колонок гарантирована без заглядывания в окно;
  * переносы (2-я/3-я строки) начинаются от x0 (висячий отступ), не от края окна.
  * ПОСЛЕ РАЗДЕЛЕНИЯ page_city.xml: работает с адресной книгой самой карточки
  * (CardAqiBinding), внутренний код не менялся.
@@ -56,8 +58,8 @@ class AqiCardBinder(
         /** Подпись вплотную к дуге: единственное число, которое может понадобиться крутить. */
         private const val CAPTION_MARGIN_DP = -14f
         private const val UNITS_MARGIN_DP = 8f
-        /** Ширина колонки диапазонов в знаках: самая длинная строка «201–300». */
-        private const val RANGE_COLUMN_CHARS = 7
+        /** Запасной кегль для ширины колонки диапазонов: фактический шрифт окна меньше. */
+        private const val RANGE_COLUMN_RESERVE_SP = 20f
     }
 
     fun setup() {
@@ -123,12 +125,21 @@ class AqiCardBinder(
         }
     }
 
-    /** Окно шкалы AQI: текст целиком до создания окна; колонки без замеров. */
+    /** Окно шкалы AQI: текст целиком до создания окна; колонки через запасную ширину. */
     private fun showScale() {
         val dens = context.resources.displayMetrics.density
         val sq = (14f * dens).toInt()
         val gapPx = (6f * dens).toInt()
         val x0 = sq + gapPx // левый край цифр и левый край переносов
+        // Ширина колонки цифр: самый широкий диапазон, жирным, при запасных 20sp.
+        val reserve = TextPaint().apply {
+            textSize = RANGE_COLUMN_RESERVE_SP * context.resources.displayMetrics.scaledDensity
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val ranges = listOf("0–50", "51–100", "101–150", "151–200", "201–300", "301+")
+        var rangeColW = 0f
+        for (r in ranges) rangeColW = maxOf(rangeColW, reserve.measureText(r))
+        val x1 = x0 + Math.ceil(rangeColW.toDouble()).toInt() + gapPx // левый край имён
         val sb = SpannableStringBuilder()
         val title = context.getString(R.string.aqi_scale_title)
         sb.append(title).append("\n\n")
@@ -144,21 +155,18 @@ class AqiCardBinder(
             )
             sb.append('\t')
             val headStart = sb.length
-            // Моноширинная колонка диапазонов: все строки одной ширины (7 знаков).
-            sb.append(range.padEnd(RANGE_COLUMN_CHARS))
-            sb.setSpan(
-                TypefaceSpan("monospace"), headStart, sb.length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            sb.append(" · ").append(context.getString(nameRes))
+            sb.append(range).append('\t')
+            sb.append("· ").append(context.getString(nameRes))
             sb.setSpan(
                 StyleSpan(Typeface.BOLD), headStart, sb.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             sb.append(" — ").append(context.getString(meanRes)).append('\n')
             val end = sb.length
-            // Цифры первой строки — с x0; переносы тоже с x0 (висячий отступ).
+            // Две остановки табуляции: колонка цифр (x0) и колонка имён (x1).
             sb.setSpan(TabStopSpan.Standard(x0), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(TabStopSpan.Standard(x1), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            // Висячий отступ: переносы (2-я/3-я строки) начинаются от края цифр.
             sb.setSpan(
                 LeadingMarginSpan.Standard(0, x0), start, end,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
