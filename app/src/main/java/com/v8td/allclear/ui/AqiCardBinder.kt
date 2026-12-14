@@ -189,16 +189,19 @@ class AqiCardBinder(
 
             val spacerStart = sb.length
             sb.append("\n")
-            sb.setSpan(RelativeSizeSpan(0.4f), spacerStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(RelativeSizeSpan(0.15f), spacerStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
         }
 
         row("0–50", R.string.aqi_good, R.string.aqi_mean_good, context.getColor(R.color.aqi_good))
         row("51–100", R.string.aqi_moderate, R.string.aqi_mean_moderate, context.getColor(R.color.aqi_moderate))
         row("101–150", R.string.aqi_sensitive, R.string.aqi_mean_sensitive, context.getColor(R.color.aqi_sensitive))
         row("151–200", R.string.aqi_unhealthy, R.string.aqi_mean_unhealthy, context.getColor(R.color.aqi_unhealthy))
-
+        row("201–300", R.string.aqi_very_unhealthy, R.string.aqi_mean_very, context.getColor(R.color.aqi_very_unhealthy))
+        row("301+", R.string.aqi_hazardous, R.string.aqi_mean_hazardous, context.getColor(R.color.aqi_hazardous))
+        
         val noteStart = sb.length
-        sb.append('\n').append(context.getString(R.string.aqi_scale_note))
+        sb.append(context.getString(R.string.aqi_scale_note))
         sb.setSpan(
             ForegroundColorSpan(0xFF90A4AE.toInt()), noteStart, sb.length,
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -206,6 +209,12 @@ class AqiCardBinder(
         sb.setSpan(
             RelativeSizeSpan(0.88f), noteStart, sb.length,
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        sb.setSpan(
+            RelativeSizeSpan(0.92f), title.length, sb.length,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+
         )
 
         // Создание окна — дословно старый проверенный порядок: текст → окно → показ.
