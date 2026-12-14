@@ -24,10 +24,10 @@
          по тону и светлоте, чтобы не сливаться на тёмном фоне. -->
     <color name="aqi_good">#FF00CB00</color>
     <color name="aqi_moderate">#FFE5FF00</color>
-    <color name="aqi_sensitive">#FFFFB100</color>
-    <color name="aqi_unhealthy">#FFFF6D00</color>
+    <color name="aqi_sensitive">#FFFFAA00</color>
+    <color name="aqi_unhealthy">#FFFF5500</color>
     <color name="aqi_very_unhealthy">#FFE00000</color>
-    <color name="aqi_hazardous">#FF8B0000</color>
+    <color name="aqi_hazardous">#FFB80000</color>
     <color name="aqi_no_data">#FF78909C</color>
     <!-- Палитры сцены: небо верх/низ, холм дальний/ближний -->
     <color name="scene_clear_day_top">#FF4A90D9</color>
