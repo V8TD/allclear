@@ -23,8 +23,8 @@
          оранжевый → яркий красный → тёмно-красный; последние три разведены
          по тону и светлоте, чтобы не сливаться на тёмном фоне. -->
     <color name="aqi_good">#FF00CB00</color>
-    <color name="aqi_moderate">#FFE5FF00</color>
-    <color name="aqi_sensitive">#FFFFAA00</color>
+    <color name="aqi_moderate">#FF00FF00</color>
+    <color name="aqi_sensitive">#FFFFCC00</color>
     <color name="aqi_unhealthy">#FFFF5500</color>
     <color name="aqi_very_unhealthy">#FFFF2500</color>
     <color name="aqi_hazardous">#FFB80000</color>
