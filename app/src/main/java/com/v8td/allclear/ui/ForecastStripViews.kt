@@ -502,12 +502,12 @@ class DailyStripView @JvmOverloads constructor(
             val c = cols[i]
             val x = cx(i)
             textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-            if (c.prob != null) {
-                val probText = "${c.prob}%"
-                val textW = textSmall.measureText(probText)
-                drawDrop(canvas, x + textW / 2f + 8f * d, 234f * d, 4.6f * d, textSmall)
-                canvas.drawText(probText, x, 238f * d, textSmall)
-            } else {
+        if (c.prob != null) {
+            val probText = "${c.prob}%"
+            val textW = textSmall.measureText(probText)
+            drawUmbrella(canvas, x + textW / 2f + 8f * d, 234f * d, 4.2f * d, textSmall.color)
+            canvas.drawText(probText, x, 238f * d, textSmall)
+        } else {
                 canvas.drawText("—", x, 238f * d, textSmall)
             }
         }
