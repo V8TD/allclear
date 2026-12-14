@@ -59,7 +59,7 @@ class AqiCardBinder(
         private const val CAPTION_MARGIN_DP = -14f
         private const val UNITS_MARGIN_DP = 8f
         /** Запасной кегль для ширины колонки диапазонов: фактический шрифт окна меньше. */
-        private const val RANGE_COLUMN_RESERVE_SP = 20f
+        private const val RANGE_COLUMN_RESERVE_SP = 16.5f
     }
 
     fun setup() {
@@ -129,9 +129,8 @@ class AqiCardBinder(
     private fun showScale() {
         val dens = context.resources.displayMetrics.density
         val sq = (14f * dens).toInt()
-        val gapPx = (6f * dens).toInt()
-        val x0 = sq + gapPx // левый край цифр и левый край переносов
-        // Ширина колонки цифр: самый широкий диапазон, жирным, при запасных 20sp.
+                val gapPx = (8f * dens).toInt()
+        val x0 = sq + gapPx
         val reserve = TextPaint().apply {
             textSize = RANGE_COLUMN_RESERVE_SP * context.resources.displayMetrics.scaledDensity
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -139,12 +138,18 @@ class AqiCardBinder(
         val ranges = listOf("0–50", "51–100", "101–150", "151–200", "201–300", "301+")
         var rangeColW = 0f
         for (r in ranges) rangeColW = maxOf(rangeColW, reserve.measureText(r))
-        val x1 = x0 + Math.ceil(rangeColW.toDouble()).toInt() + gapPx // левый край имён
+        val x1 = x0 + Math.ceil(rangeColW.toDouble()).toInt() + gapPx
+
+        val colorPrimary = 0xFFFFFFFF.toInt()
+        val colorSecondary = 0xFFB0BEC5.toInt()
+
         val sb = SpannableStringBuilder()
         val title = context.getString(R.string.aqi_scale_title)
         sb.append(title).append("\n\n")
         sb.setSpan(StyleSpan(Typeface.BOLD), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         sb.setSpan(RelativeSizeSpan(1.15f), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(ForegroundColorSpan(colorPrimary), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
         fun row(range: String, nameRes: Int, meanRes: Int, color: Int) {
             val start = sb.length
             val sqStart = sb.length
@@ -154,35 +159,55 @@ class AqiCardBinder(
                 sqStart, sqStart + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             sb.append('\t')
+
             val headStart = sb.length
             sb.append(range).append('\t')
-            sb.append("· ").append(context.getString(nameRes))
+            sb.append(context.getString(nameRes))
             sb.setSpan(
                 StyleSpan(Typeface.BOLD), headStart, sb.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
-            sb.append(" — ").append(context.getString(meanRes)).append('\n')
-            val end = sb.length
-            // Две остановки табуляции: колонка цифр (x0) и колонка имён (x1).
-            sb.setSpan(TabStopSpan.Standard(x0), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(TabStopSpan.Standard(x1), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            // Висячий отступ: переносы (2-я/3-я строки) начинаются от края цифр.
             sb.setSpan(
-                LeadingMarginSpan.Standard(0, x0), start, end,
+                ForegroundColorSpan(colorPrimary), headStart, sb.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
+
+            val descStart = sb.length
+            sb.append(" — ").append(context.getString(meanRes)).append('\n')
+            sb.setSpan(
+                ForegroundColorSpan(colorSecondary), descStart, sb.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+
+            val end = sb.length
+            sb.setSpan(TabStopSpan.Standard(x0), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(TabStopSpan.Standard(x1), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(
+                LeadingMarginSpan.Standard(0, x1), start, end,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+
+            val spacerStart = sb.length
+            sb.append("\n")
+            sb.setSpan(RelativeSizeSpan(0.4f), spacerStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
+
         row("0–50", R.string.aqi_good, R.string.aqi_mean_good, context.getColor(R.color.aqi_good))
         row("51–100", R.string.aqi_moderate, R.string.aqi_mean_moderate, context.getColor(R.color.aqi_moderate))
         row("101–150", R.string.aqi_sensitive, R.string.aqi_mean_sensitive, context.getColor(R.color.aqi_sensitive))
         row("151–200", R.string.aqi_unhealthy, R.string.aqi_mean_unhealthy, context.getColor(R.color.aqi_unhealthy))
-        row("201–300", R.string.aqi_very_unhealthy, R.string.aqi_mean_very, context.getColor(R.color.aqi_very_unhealthy))
-        row("301+", R.string.aqi_hazardous, R.string.aqi_mean_hazardous, context.getColor(R.color.aqi_hazardous))
+
+        val noteStart = sb.length
         sb.append('\n').append(context.getString(R.string.aqi_scale_note))
         sb.setSpan(
-            ForegroundColorSpan(0xFFFFFFFF.toInt()), 0, sb.length,
+            ForegroundColorSpan(0xFF90A4AE.toInt()), noteStart, sb.length,
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
+        sb.setSpan(
+            RelativeSizeSpan(0.88f), noteStart, sb.length,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+
         // Создание окна — дословно старый проверенный порядок: текст → окно → показ.
         val dialog = AlertDialog.Builder(context)
             .setMessage(sb)
