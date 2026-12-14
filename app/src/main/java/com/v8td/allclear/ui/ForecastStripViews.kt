@@ -380,7 +380,7 @@ class HourlyStripView @JvmOverloads constructor(
             textSmall.color = probColor
             val probText = if (c.prob != null) "${c.prob}% " else "— "
             canvas.drawText(probText, x - 4f * d, 18f * d, textSmall)
-            drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 2f * d, 14f * d, 4.2f * d, probColor)
+            drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 2f * d, 11f * d, 4.2f * d, probColor)
             drawAmountBar(canvas, x, 26f * d, 20f * d, 15f * d, c.mm)
             textSmall.color = mmColor(c.mm)
             val mmT = mmText(c.mm)
@@ -505,7 +505,7 @@ class DailyStripView @JvmOverloads constructor(
         if (c.prob != null) {
             val probText = "${c.prob}%"
             val textW = textSmall.measureText(probText)
-            drawUmbrella(canvas, x + textW / 2f + 8f * d, 234f * d, 4.2f * d, textSmall.color)
+            drawUmbrella(canvas, x + textW / 2f + 8f * d, 231f * d, 4.2f * d, textSmall.color)
             canvas.drawText(probText, x, 238f * d, textSmall)
         } else {
                 canvas.drawText("—", x, 238f * d, textSmall)
