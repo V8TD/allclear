@@ -505,7 +505,7 @@ class DailyStripView @JvmOverloads constructor(
         if (c.prob != null) {
             val probText = "${c.prob}%"
             val textW = textSmall.measureText(probText)
-            drawUmbrella(canvas, x + textW / 2f + 4f * d, 232f * d, 4.2f * d, textSmall.color)
+            drawUmbrella(canvas, x + textW / 2f + 8f * d, 232f * d, 4.2f * d, textSmall.color)
             canvas.drawText(probText, x, 238f * d, textSmall)
         } else {
                 canvas.drawText("—", x, 238f * d, textSmall)
