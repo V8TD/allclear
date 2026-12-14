@@ -6,13 +6,10 @@
     <color name="white_50">#80FFFFFF</color>
     <color name="text_primary_dark_bg">#FFFFFFFF</color>
     <color name="text_secondary_dark_bg">#B3FFFFFF</color>
-
     <!-- ОДИН общий цвет: иконки плиток + компас. Меняешь здесь — меняется везде. -->
     <color name="tile_content">#B3FFFFFF</color>
-
     <!-- Фон страницы и «растворение» низа сцены: ОДИН цвет, чтобы не было шва -->
     <color name="page_background">#FF1A222C</color>
-
     <!-- Широкие карточки поверх сцены: НЕПРОЗРАЧНЫЕ (решение Виктора:
          шапка не просвечивает сквозь колоду). Регулятор прозрачности — этап 7. -->
     <color name="card_background">#FF263238</color>
@@ -20,17 +17,18 @@
     <color name="card_divider">#33FFFFFF</color>
     <color name="accent_orange">#FFFF9800</color>
     <color name="accent_blue">#FF4FC3F7</color>
-
-    <!-- AQI: ОДИН источник цветов категорий (кольцо, слово категории, легенда).
-         Меняешь здесь — меняется везде. Серый = данных нет. -->
-    <color name="aqi_good">#FF4CAF50</color>
-    <color name="aqi_moderate">#FFFFEB3B</color>
-    <color name="aqi_sensitive">#FFFF9800</color>
-    <color name="aqi_unhealthy">#FFF44336</color>
-    <color name="aqi_very_unhealthy">#FFAB47BC</color>
-    <color name="aqi_hazardous">#FFB03052</color>
+    <!-- AQI: ОДИН источник цветов категорий (кольцо, цифра кольца, квадратики
+         легенды). Меняешь здесь — меняется везде. Серый = данных нет.
+         Палитра Виктора: зелёный → лайм → янтарный → красно-оранжевый →
+         тёмно-красный. Красный #D40000 для ступени 201–300 вставлен ассистентом
+         (ступеней шесть, цветов Виктор дал пять); заменяется одной строкой. -->
+    <color name="aqi_good">#FF00CB00</color>
+    <color name="aqi_moderate">#FFE5FF00</color>
+    <color name="aqi_sensitive">#FFFFB100</color>
+    <color name="aqi_unhealthy">#FFFF3600</color>
+    <color name="aqi_very_unhealthy">#FFD40000</color>
+    <color name="aqi_hazardous">#FFBE0000</color>
     <color name="aqi_no_data">#FF78909C</color>
-
     <!-- Палитры сцены: небо верх/низ, холм дальний/ближний -->
     <color name="scene_clear_day_top">#FF4A90D9</color>
     <color name="scene_clear_day_bottom">#FFA8D0F0</color>
@@ -56,7 +54,6 @@
     <color name="scene_cloudy_night_bottom">#FF2A333E</color>
     <color name="scene_cloudy_night_hill_far">#FF232C37</color>
     <color name="scene_cloudy_night_hill_near">#FF1C242E</color>
-
     <!-- Элементы сцены -->
     <color name="scene_pole">#FFECEFF1</color>
     <color name="scene_sock_orange">#FFFF7043</color>
