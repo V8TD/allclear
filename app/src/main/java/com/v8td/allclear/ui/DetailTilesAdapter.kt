@@ -30,9 +30,9 @@ import kotlin.math.roundToInt
 
 /**
 Плитки «Подробности» (сетка 2 колонки).
-ВЕТЕР — первая, на всю ширину: компас слева, центральный блок по центру свободной середины
-(светлый квадрат направления с прорезными буквами + колонка текста с левым выравниванием:
-заголовок «Ветер», «Скорость xx м/с» и «Порывы yy м/с» чуть мельче).
+ВЕТЕР — первая, на всю ширину: компас слева, квадрат направления по центру двух строк,
+значение в ДВЕ строки одинаковым шрифтом: «Скорость xx м/с» / «Порывы yy м/с».
+Подпись «Ветер» — по центру свободной середины (без растягивания).
 ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню указателей (иконки, непрозрачный фон).
 ДЛИТЕЛЬНОЕ НАЖАТИЕ на остальные = обмен местами.
 Тинт иконок — явно из R.color.tile_content (общий с компасом).
@@ -134,25 +134,20 @@ class DetailTilesAdapter(private val context: Context) :
         return if (sp > 0) compact.substring(0, sp) else compact
     }
 
-    /** Ветер: скорость обычным кеглем, строка порывов чуть компактнее (0.88f). */
+    /** Ветер: две строки одинаковым шрифтом — скорость и порывы. */
     private fun windValue(d: WeatherData): CharSequence {
         val compact = WeatherFormat.windCompact(context, d.windSpeed, d.windDirection)
         val sp = compact.indexOf(' ')
         val speed = if (sp > 0) compact.substring(sp + 1) else compact
-        val sb = SpannableStringBuilder(context.getString(R.string.wind_speed_label))
+        val sb = StringBuilder(context.getString(R.string.wind_speed_label))
             .append(' ').append(speed)
         d.windGust?.let {
-            val gustStart = sb.length
             sb.append('\n')
                 .append(context.getString(R.string.wind_gusts))
                 .append(' ')
                 .append(WeatherFormat.wind(context, it))
-            sb.setSpan(
-                RelativeSizeSpan(0.88f), gustStart, sb.length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
         }
-        return sb
+        return sb.toString()
     }
 
     private fun value(key: String, d: WeatherData): CharSequence = when (key) {
@@ -276,41 +271,27 @@ class DetailTilesAdapter(private val context: Context) :
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val tile = tiles[position]
-        val isWind = position == 0 && lastData != null
-        holder.binding.tileCenterGroup.gravity =
-            if (isWind) Gravity.CENTER else (Gravity.START or Gravity.CENTER_VERTICAL)
-
         val labelLp = holder.binding.tileLabel.layoutParams as LinearLayout.LayoutParams
-        labelLp.gravity = Gravity.START
+        labelLp.gravity = if (position == 0) Gravity.CENTER_HORIZONTAL else Gravity.START
         holder.binding.tileLabel.layoutParams = labelLp
         holder.binding.tileLabel.text = tile.label
-
         holder.binding.tileValue.maxLines =
             if (tile.key == "pressure" || tile.key == "wind") 2 else 1
         holder.binding.tileValue.text = tile.value
-
-        if (isWind) {
+        if (position == 0 && lastData != null) {
             holder.binding.tileBadge.visibility = View.VISIBLE
             holder.binding.tileBadge.text = dirToken(lastData!!)
-            holder.binding.tileBadge.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 6f * d
-                setColor(badgeBg)
-            }
         } else {
             holder.binding.tileBadge.visibility = View.GONE
         }
-
         holder.binding.tileIcon.setImageResource(tile.icon)
         ImageViewCompat.setImageTintList(holder.binding.tileIcon, iconTint)
-
         if (position == 0) {
             holder.binding.tileCompass.visibility = View.VISIBLE
             holder.binding.tileCompass.setDirection(lastData?.windDirection ?: -1)
         } else {
             holder.binding.tileCompass.visibility = View.GONE
         }
-
         holder.itemView.setOnLongClickListener(null)
         if (position == 0) {
             holder.itemView.setOnLongClickListener { anchor ->
