@@ -215,8 +215,6 @@ class AqiCardBinder(
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
 
-        )
-
         // Создание окна — дословно старый проверенный порядок: текст → окно → показ.
         val dialog = AlertDialog.Builder(context)
             .setMessage(sb)
