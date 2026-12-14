@@ -11,7 +11,7 @@
     android:paddingRight="12dp"
     android:paddingBottom="10dp">
 
-    <com.v8td.allclear.ui.WindCompassView
+    <com.v8td.allclear.ui.CompassView
         android:id="@+id/tileCompass"
         android:layout_width="48dp"
         android:layout_height="48dp"
