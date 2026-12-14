@@ -58,7 +58,7 @@ class AqiRingView @JvmOverloads constructor(
         trackFill.style = Paint.Style.FILL
         trackFill.color = context.getColor(R.color.white_70)
         colorFill.style = Paint.Style.FILL
-        numPaint.textSize = 44f * d
+        numPaint.textSize = 42f * d
         numPaint.textAlign = Paint.Align.CENTER
         labelPaint.textSize = 9.5f * d
         labelPaint.textAlign = Paint.Align.CENTER
@@ -98,7 +98,7 @@ class AqiRingView @JvmOverloads constructor(
         if (v == null || v <= 0) {
             canvas.drawArc(centerRect, START_DEG, SWEEP_DEG, false, trackPaint)
         } else {
-            val sweep = SWEEP_DEG * v / 100f
+            val sweep = SWEEP_DEG * v / 350f
             val end = START_DEG + sweep
             val gapDeg = Math.toDegrees((2.2f * d / r).toDouble()).toFloat()
             val w = end + gapDeg
