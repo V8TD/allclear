@@ -207,11 +207,7 @@ class AqiCardBinder(
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         sb.setSpan(
-            RelativeSizeSpan(0.88f), noteStart, sb.length,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
-        sb.setSpan(
-            RelativeSizeSpan(0.92f), title.length, sb.length,
+            RelativeSizeSpan(0.92f), noteStart, sb.length,
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
 
