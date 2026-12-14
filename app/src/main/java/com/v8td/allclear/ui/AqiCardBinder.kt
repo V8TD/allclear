@@ -7,13 +7,13 @@ import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RoundRectShape
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.text.style.ImageSpan
 import android.text.style.LeadingMarginSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.text.style.TabStopSpan
+import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -38,14 +38,13 @@ import java.util.TimeZone
  * ВИДИМОЙ части таблицы (ширина = правый край чисел, считается после заполнения).
  * При шрифтах 13sp/22sp вторая строка «воздуха» совпадает с линией «Единицы»
  * по построению. Тап по кольцу/категории/подписи = легенда.
- * ЛЕГЕНДА (окно шкалы): квадратики 14dp ровной колонкой; цифры диапазонов своей
- * колонкой шириной с самую широкую строку «201–300»; имя категории с одной
- * вертикали во всех строках; переносы (2-я/3-я строки) начинаются от левого края
- * цифр (висячий отступ), а не от края окна. Колонки считываются ОДИН раз из
- * шрифта самого окна после показа.
- * ОКНО ЛЕГЕНДЫ СОЗДАЁТСЯ С ЗАГЛУШКОЙ " ": поле текста создаётся и видимо сразу;
- * готовый текст пишется НАПРЯМУЮ в поле текста (ищется по обоим именам id),
- * запасная ветка — пересоздание окна с готовым текстом. Пустое окно исключено.
+ * ЛЕГЕНДА (окно шкалы), порядок СТАРЫЙ ПРОВЕРЕННЫЙ: текст собирается ЦЕЛИКОМ
+ * ДО создания окна, окно рождается с текстом (пустым быть не может).
+ * Колонки без заглядывания в шрифт окна: квадратики 14dp ровной колонкой;
+ * левый край цифр x0 = квадратик + 6dp (чистая арифметика точек в пиксели);
+ * диапазоны моноширинным шрифтом дополнены пробелами до 7 знаков — цифры и
+ * имена во всех строках стоят колонками сами по себе, без замеров;
+ * переносы (2-я/3-я строки) начинаются от x0 (висячий отступ), не от края окна.
  * ПОСЛЕ РАЗДЕЛЕНИЯ page_city.xml: работает с адресной книгой самой карточки
  * (CardAqiBinding), внутренний код не менялся.
  */
@@ -57,6 +56,8 @@ class AqiCardBinder(
         /** Подпись вплотную к дуге: единственное число, которое может понадобиться крутить. */
         private const val CAPTION_MARGIN_DP = -14f
         private const val UNITS_MARGIN_DP = 8f
+        /** Ширина колонки диапазонов в знаках: самая длинная строка «201–300». */
+        private const val RANGE_COLUMN_CHARS = 7
     }
 
     fun setup() {
@@ -122,70 +123,12 @@ class AqiCardBinder(
         }
     }
 
-    /** Скруглённый фон окна легенды (общий для основной и запасной ветки). */
-    private fun roundedBackground(dens: Float): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = 16f * dens
-        setColor(context.getColor(R.color.card_background))
-    }
-
-    /** Поле текста окна-подсказки: ищем по обоим известным именам id. */
-    private fun messageView(d: AlertDialog): TextView? =
-        d.findViewById<TextView>(android.R.id.message)
-            ?: d.findViewById<TextView>(androidx.appcompat.R.id.message)
-
-    /** Окно шкалы AQI: колонки квадратиков/цифр/имён + висячий отступ переносов. */
+    /** Окно шкалы AQI: текст целиком до создания окна; колонки без замеров. */
     private fun showScale() {
         val dens = context.resources.displayMetrics.density
         val sq = (14f * dens).toInt()
         val gapPx = (6f * dens).toInt()
-        // Заглушка " ": поле текста создаётся и видимо сразу, окно не пустое.
-        val dialog = AlertDialog.Builder(context)
-            .setMessage(" ")
-            .setPositiveButton(android.R.string.ok, null)
-            .create()
-        dialog.window?.setBackgroundDrawable(roundedBackground(dens))
-        dialog.show()
-        val tv = messageView(dialog)
-        // Колонки считаем ОДИН раз из шрифта самого окна: детерминировано.
-        val bold = if (tv != null) {
-            TextPaint(tv.paint).apply { typeface = Typeface.create(tv.typeface, Typeface.BOLD) }
-        } else {
-            TextPaint().apply {
-                textSize = 16f * context.resources.displayMetrics.scaledDensity
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-        }
-        val sb = buildScaleText(bold, sq, gapPx)
-        if (tv != null) {
-            // Пишем легенду прямо в поле текста, в обход механизмов окна.
-            tv.text = sb
-            tv.setTextColor(0xFFFFFFFF.toInt())
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                ?.setTextColor(context.getColor(R.color.accent_blue))
-            return
-        }
-        // Запасная ветка (поля текста нет ни по одному имени): пересоздаём окно
-        // с готовым текстом легенды. Пустое окно исключено в любом случае.
-        dialog.dismiss()
-        val d2 = AlertDialog.Builder(context)
-            .setMessage(sb)
-            .setPositiveButton(android.R.string.ok, null)
-            .create()
-        d2.window?.setBackgroundDrawable(roundedBackground(dens))
-        d2.show()
-        messageView(d2)?.setTextColor(0xFFFFFFFF.toInt())
-        d2.getButton(AlertDialog.BUTTON_POSITIVE)
-            ?.setTextColor(context.getColor(R.color.accent_blue))
-    }
-
-    /** Текст легенды: заголовок, шесть строк шкалы с колонками, приписка внизу. */
-    private fun buildScaleText(bold: TextPaint, sq: Int, gapPx: Int): SpannableStringBuilder {
-        val ranges = listOf("0–50", "51–100", "101–150", "151–200", "201–300", "301+")
-        var rangeColW = 0f
-        for (r in ranges) rangeColW = maxOf(rangeColW, bold.measureText(r))
-        val x0 = sq + gapPx                                            // левый край цифр
-        val x1 = x0 + Math.ceil(rangeColW.toDouble()).toInt() + gapPx  // левый край имён
+        val x0 = sq + gapPx // левый край цифр и левый край переносов
         val sb = SpannableStringBuilder()
         val title = context.getString(R.string.aqi_scale_title)
         sb.append(title).append("\n\n")
@@ -201,18 +144,21 @@ class AqiCardBinder(
             )
             sb.append('\t')
             val headStart = sb.length
-            sb.append(range).append('\t')
-            sb.append("· ").append(context.getString(nameRes))
+            // Моноширинная колонка диапазонов: все строки одной ширины (7 знаков).
+            sb.append(range.padEnd(RANGE_COLUMN_CHARS))
+            sb.setSpan(
+                TypefaceSpan("monospace"), headStart, sb.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            sb.append(" · ").append(context.getString(nameRes))
             sb.setSpan(
                 StyleSpan(Typeface.BOLD), headStart, sb.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             sb.append(" — ").append(context.getString(meanRes)).append('\n')
             val end = sb.length
-            // Две остановки табуляции на строку: колонка цифр и колонка имён.
+            // Цифры первой строки — с x0; переносы тоже с x0 (висячий отступ).
             sb.setSpan(TabStopSpan.Standard(x0), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(TabStopSpan.Standard(x1), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            // Висячий отступ: переносы (2-я/3-я строки) начинаются от края цифр.
             sb.setSpan(
                 LeadingMarginSpan.Standard(0, x0), start, end,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -229,7 +175,23 @@ class AqiCardBinder(
             ForegroundColorSpan(0xFFFFFFFF.toInt()), 0, sb.length,
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
-        return sb
+        // Создание окна — дословно старый проверенный порядок: текст → окно → показ.
+        val dialog = AlertDialog.Builder(context)
+            .setMessage(sb)
+            .setPositiveButton(android.R.string.ok, null)
+            .create()
+        dialog.window?.setBackgroundDrawable(
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 16f * dens
+                setColor(context.getColor(R.color.card_background))
+            }
+        )
+        dialog.show()
+        dialog.findViewById<TextView>(android.R.id.message)
+            ?.setTextColor(0xFFFFFFFF.toInt())
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            ?.setTextColor(context.getColor(R.color.accent_blue))
     }
 
     private fun category(aqi: Int): Pair<Int, Int> = when {
