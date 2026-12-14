@@ -292,6 +292,11 @@ class DetailTilesAdapter(private val context: Context) :
         if (isWind) {
             holder.binding.tileBadge.visibility = View.VISIBLE
             holder.binding.tileBadge.text = dirToken(lastData!!)
+            holder.binding.tileBadge.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 6f * d
+                setColor(badgeBg)
+            }
         } else {
             holder.binding.tileBadge.visibility = View.GONE
         }
