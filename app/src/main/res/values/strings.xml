@@ -67,7 +67,7 @@
     <string name="moon_phase">Фаза луны</string>
     <string name="day_length">Долгота дня</string>
     <string name="wind_gusts">Порывы</string>
-    <string name="day_length_format">%1$d ч %2$d мин</string>
+    <string name="day_length_format">%1$d ч %2$d м</string>
     <string name="time_zone">Часовой пояс</string>
     <string name="elevation">Высота</string>
 
