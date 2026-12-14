@@ -30,9 +30,9 @@ import kotlin.math.roundToInt
 
 /**
 Плитки «Подробности» (сетка 2 колонки).
-ВЕТЕР — первая, на всю ширину: компас слева, квадрат направления по центру двух строк,
-значение в ДВЕ строки одинаковым шрифтом: «Скорость xx м/с» / «Порывы yy м/с».
-Подпись «Ветер» — по центру свободной середины (без растягивания).
+ВЕТЕР — первая, на всю ширину: компас слева, центральный блок по центру свободной середины
+(светлый квадрат направления с прорезными буквами + колонка текста с левым выравниванием:
+заголовок «Ветер», «Скорость xx м/с» и «Порывы yy м/с» чуть мельче).
 ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню указателей (иконки, непрозрачный фон).
 ДЛИТЕЛЬНОЕ НАЖАТИЕ на остальные = обмен местами.
 Тинт иконок — явно из R.color.tile_content (общий с компасом).
@@ -134,20 +134,25 @@ class DetailTilesAdapter(private val context: Context) :
         return if (sp > 0) compact.substring(0, sp) else compact
     }
 
-    /** Ветер: две строки одинаковым шрифтом — скорость и порывы. */
+    /** Ветер: скорость обычным кеглем, строка порывов чуть компактнее (0.88f). */
     private fun windValue(d: WeatherData): CharSequence {
         val compact = WeatherFormat.windCompact(context, d.windSpeed, d.windDirection)
         val sp = compact.indexOf(' ')
         val speed = if (sp > 0) compact.substring(sp + 1) else compact
-        val sb = StringBuilder(context.getString(R.string.wind_speed_label))
+        val sb = SpannableStringBuilder(context.getString(R.string.wind_speed_label))
             .append(' ').append(speed)
         d.windGust?.let {
+            val gustStart = sb.length
             sb.append('\n')
                 .append(context.getString(R.string.wind_gusts))
                 .append(' ')
                 .append(WeatherFormat.wind(context, it))
+            sb.setSpan(
+                RelativeSizeSpan(0.88f), gustStart, sb.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
         }
-        return sb.toString()
+        return sb
     }
 
     private fun value(key: String, d: WeatherData): CharSequence = when (key) {
@@ -216,7 +221,7 @@ class DetailTilesAdapter(private val context: Context) :
     }
 
     /** Меню указателей: иконки на НЕПРОЗРАЧНОМ фоне (bg_tile полупрозрачный, не годится). */
-    private fun showPointerMenu(anchor: View, compass: CompassView) {
+    private fun showPointerMenu(anchor: View, compass: WindCompassView) {
         val menuBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 12f * d
@@ -237,11 +242,11 @@ class DetailTilesAdapter(private val context: Context) :
         )
         popup.elevation = 8f * d
         val current = compass.currentStyle()
-        for (key in CompassView.STYLES) {
+        for (key in WindCompassView.STYLES) {
             val iv = ImageView(context).apply {
                 layoutParams = LinearLayout.LayoutParams((44 * d).toInt(), (44 * d).toInt())
                 setPadding((7 * d).toInt(), (7 * d).toInt(), (7 * d).toInt(), (7 * d).toInt())
-                setImageDrawable(CompassView.createPointerDrawable(key, badgeBg))
+                setImageDrawable(WindCompassView.createPointerDrawable(key, badgeBg))
                 alpha = if (key == current) 1f else 0.45f
                 contentDescription = key
                 setOnClickListener {
@@ -271,27 +276,36 @@ class DetailTilesAdapter(private val context: Context) :
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val tile = tiles[position]
+        val isWind = position == 0 && lastData != null
+        holder.binding.tileCenterGroup.gravity =
+            if (isWind) Gravity.CENTER else (Gravity.START or Gravity.CENTER_VERTICAL)
+
         val labelLp = holder.binding.tileLabel.layoutParams as LinearLayout.LayoutParams
         labelLp.gravity = Gravity.START
         holder.binding.tileLabel.layoutParams = labelLp
         holder.binding.tileLabel.text = tile.label
+
         holder.binding.tileValue.maxLines =
             if (tile.key == "pressure" || tile.key == "wind") 2 else 1
         holder.binding.tileValue.text = tile.value
-        if (position == 0 && lastData != null) {
+
+        if (isWind) {
             holder.binding.tileBadge.visibility = View.VISIBLE
             holder.binding.tileBadge.text = dirToken(lastData!!)
         } else {
             holder.binding.tileBadge.visibility = View.GONE
         }
+
         holder.binding.tileIcon.setImageResource(tile.icon)
         ImageViewCompat.setImageTintList(holder.binding.tileIcon, iconTint)
+
         if (position == 0) {
             holder.binding.tileCompass.visibility = View.VISIBLE
             holder.binding.tileCompass.setDirection(lastData?.windDirection ?: -1)
         } else {
             holder.binding.tileCompass.visibility = View.GONE
         }
+
         holder.itemView.setOnLongClickListener(null)
         if (position == 0) {
             holder.itemView.setOnLongClickListener { anchor ->
