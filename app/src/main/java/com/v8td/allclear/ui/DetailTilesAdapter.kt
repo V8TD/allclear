@@ -221,7 +221,7 @@ class DetailTilesAdapter(private val context: Context) :
     }
 
     /** Меню указателей: иконки на НЕПРОЗРАЧНОМ фоне (bg_tile полупрозрачный, не годится). */
-    private fun showPointerMenu(anchor: View, compass: WindCompassView) {
+    private fun showPointerMenu(anchor: View, compass: CompassView) {
         val menuBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 12f * d
@@ -242,11 +242,11 @@ class DetailTilesAdapter(private val context: Context) :
         )
         popup.elevation = 8f * d
         val current = compass.currentStyle()
-        for (key in WindCompassView.STYLES) {
+        for (key in CompassView.STYLES) {
             val iv = ImageView(context).apply {
                 layoutParams = LinearLayout.LayoutParams((44 * d).toInt(), (44 * d).toInt())
                 setPadding((7 * d).toInt(), (7 * d).toInt(), (7 * d).toInt(), (7 * d).toInt())
-                setImageDrawable(WindCompassView.createPointerDrawable(key, badgeBg))
+                setImageDrawable(CompassView.createPointerDrawable(key, badgeBg))
                 alpha = if (key == current) 1f else 0.45f
                 contentDescription = key
                 setOnClickListener {
