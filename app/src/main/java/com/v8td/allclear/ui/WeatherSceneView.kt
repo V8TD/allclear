@@ -25,6 +25,9 @@ import kotlin.math.sin
  * SceneParticles — дождь, снег, звёзды (в т.ч. в полосе обновления);
  * SceneWindProps — ветровой мешок и флюгер;
  * ScenePalette — цвета неба/холмов по погоде и день/ночь + группы погоды.
+ * v13: setWeather принимает precipMm (мм/ч текущего часа, дефолт 0.0) —
+ * гуща и скорость частиц зависят от осадков: дождь полный при ≥4 мм/ч,
+ * снег при ≥2 мм/ч; при 0 мм — минимум частиц. Снос ветром не менялся.
  * Сцена занимает только шапку экрана и закреплена фоном (два слоя).
  * Низ сцены плавно растворяется в тёмном фоне страницы (#1A222C).
  * Энергоэффективность:
@@ -51,6 +54,7 @@ class WeatherSceneView @JvmOverloads constructor(
     private var isDay = true
     private var windMs = 0.0
     private var windDirDeg = 0
+    private var precipMm = 0.0
     private var running = false
     private var lastFrameTime = 0L
     private var animTime = 0f
@@ -79,20 +83,26 @@ class WeatherSceneView @JvmOverloads constructor(
     // --- Геометрия ---
     private val hillFarPath = Path()
     private val hillNearPath = Path()
-
     private val frameRunnable = Runnable { invalidate() }
 
     init {
         palette.apply(conditionCode, isDay)
     }
 
-    /** Установить погоду для сцены. */
-    fun setWeather(code: Int, day: Boolean, windSpeedMs: Double, windDirectionDeg: Int) {
+    /** Установить погоду для сцены. precipMm — мм/ч текущего часа (дефолт 0.0). */
+    fun setWeather(
+        code: Int,
+        day: Boolean,
+        windSpeedMs: Double,
+        windDirectionDeg: Int,
+        precipMm: Double = 0.0
+    ) {
         val changed = code != conditionCode || day != isDay
         conditionCode = code
         isDay = day
         windMs = windSpeedMs
         windDirDeg = windDirectionDeg
+        this.precipMm = precipMm
         if (changed) {
             palette.apply(conditionCode, isDay)
             rebuildShaders()
@@ -214,7 +224,7 @@ class WeatherSceneView @JvmOverloads constructor(
                 canvas.drawCircle(w * 0.80f, h * 0.14f, h * 0.04f, moonPaint)
             }
         }
-        // Холмы, носок на дальнем, флюгер на ближнем (оба справа от текста)
+        // Холмы, мешок на дальнем, флюгер на ближнем (оба справа от текста)
         canvas.drawPath(hillFarPath, palette.hillFarPaint)
         windProps.drawWindsock(canvas, w, h, windMs, windDirDeg, animTime)
         canvas.drawPath(hillNearPath, palette.hillNearPaint)
@@ -226,13 +236,15 @@ class WeatherSceneView @JvmOverloads constructor(
             canvas.drawOval(w * 0.3f - drift, h * 0.60f, w * 1.2f - drift, h * 0.75f, fogPaint)
             canvas.drawOval(-w * 0.1f + drift * 0.5f, h * 0.75f, w * 0.9f + drift * 0.5f, h * 0.92f, fogPaint)
         }
-        // Осадки
+        // Осадки: гуща и скорость от мм/ч текущего часа
         if (particles.ready) {
             if (palette.isRain(conditionCode) || palette.isThunder(conditionCode)) {
-                particles.drawRain(canvas, w, h, dt, windMs, windDirDeg, running)
+                val rainIntensity = (precipMm / 4.0).coerceIn(0.0, 1.0).toFloat()
+                particles.drawRain(canvas, w, h, dt, windMs, windDirDeg, running, rainIntensity)
             }
             if (palette.isSnow(conditionCode)) {
-                particles.drawSnow(canvas, w, h, dt, windMs, windDirDeg, running, animTime)
+                val snowIntensity = (precipMm / 2.0).coerceIn(0.0, 1.0).toFloat()
+                particles.drawSnow(canvas, w, h, dt, windMs, windDirDeg, running, animTime, snowIntensity)
             }
         }
         // Гроза
