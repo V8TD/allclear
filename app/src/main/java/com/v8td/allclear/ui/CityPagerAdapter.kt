@@ -32,7 +32,10 @@ import java.util.Calendar
  * порядок в card_slots; textAsOf всегда последний.
  * Надпись погоды в шапке — из словаря ru/en; сцена при неизвестном направлении (-1)
  * получает 0.
- * v13: hourlyColumns строится ОДИН раз и переиспользуется для ленты и сцены;
+ * ДВЕ РАЗНЫЕ НАДПИСИ ВРЕМЕНИ:
+ * «Обновлено …» = fetchedAt (когда МЫ получили данные: сеть или кэш), из загрузчика;
+ * «По состоянию на …» = observationTime провайдера (расчёт/наблюдение, может быть старше).
+ * hourlyColumns строится ОДИН раз и переиспользуется для ленты и сцены;
  * мм/ч первой колонки («Сейчас») уходит в сцену как precipMm.
  */
 class CityPagerAdapter(
@@ -41,6 +44,7 @@ class CityPagerAdapter(
 
     private val cities = mutableListOf<City>()
     private val weatherMap = mutableMapOf<String, WeatherData?>()
+    private val fetchedAtMap = mutableMapOf<String, Long>()
     private val holders = mutableMapOf<Int, PageHolder>()
     private var activePosition = 0
     private var resumed = false
@@ -54,8 +58,9 @@ class CityPagerAdapter(
 
     fun getCity(position: Int): City? = cities.getOrNull(position)
 
-    fun updateWeather(cityId: String, data: WeatherData?) {
+    fun updateWeather(cityId: String, data: WeatherData?, fetchedAt: Long = 0L) {
         weatherMap[cityId] = data
+        if (fetchedAt > 0L) fetchedAtMap[cityId] = fetchedAt
         val index = cities.indexOfFirst { it.id == cityId }
         if (index >= 0) notifyItemChanged(index)
     }
@@ -292,9 +297,11 @@ class CityPagerAdapter(
             b.textCondition.text = WeatherIcons.conditionName(context, data.conditionCode)
             b.textFeelsLike.text = context.getString(R.string.feels_like) + " " +
                 WeatherFormat.temp(context, data.feelsLike)
+            // «Обновлено» = когда МЫ получили данные (сеть или кэш), не время провайдера.
+            val fetchedAt = fetchedAtMap[city.id] ?: 0L
             b.textUpdated.text = WeatherFormat.updatedAgo(
                 context,
-                if (data.observationTime > 0) data.observationTime else System.currentTimeMillis()
+                if (fetchedAt > 0L) fetchedAt else System.currentTimeMillis()
             )
             applyMiniRow(data)
             // Колонки почасовой ленты строим ОДИН раз: лента + мм/ч для сцены.
@@ -323,6 +330,7 @@ class CityPagerAdapter(
             tilesAdapter.submit(data)
             bindAstronomy(data)
             aqiCard.bind(data)
+            // «По состоянию на» = время расчёта/наблюдения провайдера.
             val asOfTime = if (data.observationTime > 0) data.observationTime
             else System.currentTimeMillis()
             b.textAsOf.text = context.getString(
