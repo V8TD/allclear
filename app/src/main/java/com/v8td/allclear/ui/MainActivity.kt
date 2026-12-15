@@ -33,6 +33,8 @@ import kotlinx.coroutines.launch
  * Edge-to-edge: сцена шапки идёт подложкой под строку состояния (как WM8);
  * системные отступы розданы вручную: кнопки и полоса обновления — ниже иконок.
  * Кнопка обновления убрана (обновление — потягиванием); меню — «три точки».
+ * FORCE-REFRESH ПРИ ОТКРЫТИИ: старт и возврат из фона грузят текущую страницу
+ * с onOpen=true — кэш старше 10 минут обновляется из сети сразу.
  * ПОСЛЕ РАЗДЕЛЕНИЯ: здесь только каркас — инсеты, меню, старт геолокации,
  * жизненный цикл и фикс масштаба шрифта.
  * Вынесено дословно (поведение не меняется):
@@ -136,7 +138,7 @@ class MainActivity : AppCompatActivity() {
             val cities = cityStore.load()
             if (cities.isNotEmpty()) {
                 showCities(cities)
-                loader.loadWeatherForPage(binding.cityPager.currentItem)
+                loader.loadWeatherForPage(binding.cityPager.currentItem, onOpen = true)
             } else if (settings.autoLocationEnabled) {
                 if (locationHelper.hasPermission()) {
                     locateAndLoad()
@@ -183,11 +185,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     // --- Жизненный цикл ---
+
     override fun onResume() {
         super.onResume()
         resumed = true
         adapter.setActivePage(binding.cityPager.currentItem, true)
-        loader.loadWeatherForPage(binding.cityPager.currentItem)
+        loader.loadWeatherForPage(binding.cityPager.currentItem, onOpen = true)
     }
 
     override fun onPause() {
