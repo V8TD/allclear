@@ -35,6 +35,9 @@ import kotlinx.coroutines.launch
  * Кнопка обновления убрана (обновление — потягиванием); меню — «три точки».
  * FORCE-REFRESH ПРИ ОТКРЫТИИ: старт и возврат из фона грузят текущую страницу
  * с onOpen=true — кэш старше 10 минут обновляется из сети сразу.
+ * МЕНЮ ИСТОЧНИКА: подменю «Источник погоды» с галочкой у текущего провайдера;
+ * выбор сохраняет providerId и сразу принудительно обновляет текущую страницу.
+ * METAR = наблюдение аэропорта (подписан «аэропорт»), прогноз доливается Open-Meteo.
  * ПОСЛЕ РАЗДЕЛЕНИЯ: здесь только каркас — инсеты, меню, старт геолокации,
  * жизненный цикл и фикс масштаба шрифта.
  * Вынесено дословно (поведение не меняется):
@@ -119,12 +122,37 @@ class MainActivity : AppCompatActivity() {
         binding.btnMenu.setOnClickListener { view ->
             PopupMenu(this, view).apply {
                 menu.add(0, 1, 0, R.string.refresh)
-                menu.add(0, 2, 1, R.string.settings)
+                // Подменю источника: галочка у текущего, выбор = сразу принудительное обновление.
+                val sources = listOf(
+                    WeatherRepository.PROVIDER_OPEN_METEO to "Open-Meteo",
+                    WeatherRepository.PROVIDER_MET_NORWAY to "MET Norway",
+                    WeatherRepository.PROVIDER_METAR to getString(R.string.provider_metar),
+                    WeatherRepository.PROVIDER_OWM to "OpenWeatherMap"
+                )
+                val current = repository.getSelectedProviderId()
+                val sub = menu.addSubMenu(0, 3, 1, R.string.provider_source)
+                for ((n, pair) in sources.withIndex()) {
+                    val item = sub.add(1, 100 + n, n, pair.second)
+                    item.isCheckable = true
+                    item.isChecked = pair.first == current
+                }
+                sub.setGroupCheckable(1, true, true)
+                menu.add(0, 2, 2, R.string.settings)
                 setOnMenuItemClickListener { item ->
-                    when (item.itemId) {
-                        1 -> { loader.refreshCurrent(force = true); true }
-                        2 -> {
+                    when {
+                        item.itemId == 1 -> {
+                            loader.refreshCurrent(force = true); true
+                        }
+                        item.itemId == 2 -> {
                             Toast.makeText(this@MainActivity, R.string.settings, Toast.LENGTH_SHORT).show()
+                            true
+                        }
+                        item.itemId >= 100 -> {
+                            val chosen = sources[item.itemId - 100].first
+                            if (chosen != repository.getSelectedProviderId()) {
+                                repository.setSelectedProvider(chosen)
+                                loader.refreshCurrent(force = true)
+                            }
                             true
                         }
                         else -> false
