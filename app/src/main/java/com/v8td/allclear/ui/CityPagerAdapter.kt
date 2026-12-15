@@ -32,6 +32,8 @@ import java.util.Calendar
  * порядок в card_slots; textAsOf всегда последний.
  * Надпись погоды в шапке — из словаря ru/en; сцена при неизвестном направлении (-1)
  * получает 0.
+ * v13: hourlyColumns строится ОДИН раз и переиспользуется для ленты и сцены;
+ * мм/ч первой колонки («Сейчас») уходит в сцену как precipMm.
  */
 class CityPagerAdapter(
     private val context: Context
@@ -129,6 +131,7 @@ class CityPagerAdapter(
 
     inner class PageHolder(val binding: PageCityBinding) :
         RecyclerView.ViewHolder(binding.root) {
+
         val tilesAdapter = DetailTilesAdapter(context)
         private val prefs = context.getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
         private var lastData: WeatherData? = null
@@ -294,11 +297,14 @@ class CityPagerAdapter(
                 if (data.observationTime > 0) data.observationTime else System.currentTimeMillis()
             )
             applyMiniRow(data)
+            // Колонки почасовой ленты строим ОДИН раз: лента + мм/ч для сцены.
+            val hourlyColumns = HourlyColumnsBuilder.build(context, data)
             b.sceneView.setWeather(
                 data.conditionCode, day, data.windSpeed,
-                data.windDirection.takeIf { it >= 0 } ?: 0
+                data.windDirection.takeIf { it >= 0 } ?: 0,
+                hourlyColumns.firstOrNull()?.mm ?: 0.0
             )
-            b.cardHourly.hourlyStrip.setData(HourlyColumnsBuilder.build(context, data))
+            b.cardHourly.hourlyStrip.setData(hourlyColumns)
             b.cardDaily.dailyStrip.setData(data.dailyForecast.map { d ->
                 DailyColumn(
                     day = WeatherFormat.dayLabel(context, d.date),
