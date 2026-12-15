@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
  * если сохранённым данным больше 10 минут, идём в сеть принудительно.
  * Кэш моложе 10 минут показываем сразу; при отказе сети репозиторий сам отдаёт
  * устаревший кэш с пометкой. Подгрузка соседей свайпом (onOpen=false) — по-прежнему.
+ * ВРЕМЯ ОБНОВЛЕНИЯ: после запроса спрашиваем возраст кэша и передаём в адаптер
+ * fetchedAt = момент, когда данные реально получены (сеть или кэш).
+ * Надпись «Обновлено …» считается от fetchedAt, а НЕ от времени провайдера.
  * Полная причина отсутствия данных показывается ВНИЗУ страницы (многострочно),
  * тост — короткий (HyperOS обрезает длинные тосты в одну строку).
  * Тосты: сеть недоступна / данные устарели — только для текущей страницы.
@@ -47,7 +50,11 @@ class MainWeatherLoader(
             try {
                 val effectiveForce = force || (onOpen && cacheOlderThanOpenLimit(city))
                 val result = repository.getWeather(city.lat, city.lon, forceRefresh = effectiveForce)
-                adapter.updateWeather(city.id, result.data)
+                // Момент получения данных: возраст кэша после запроса (сеть → ~0).
+                val age = repository.cacheAgeMs(city.lat, city.lon)
+                val fetchedAt = if (age != null) System.currentTimeMillis() - age
+                else System.currentTimeMillis()
+                adapter.updateWeather(city.id, result.data, fetchedAt)
                 if (position == binding.cityPager.currentItem) {
                     binding.pullRefresh.finishRefresh()
                     // Полная причина — внизу страницы; тост короткий.
