@@ -10,10 +10,10 @@ import kotlin.random.Random
 
 /**
  * Частицы сцены: дождь, снег, звёзды.
- * Вынесено дословно из WeatherSceneView (поведение не меняется):
- * массивы, рассыпание, движение с учётом ветра и отрисовка, включая
- * звёзды в выезжающей полосе обновления (цикл drawExtensionStars).
- * Проверки «когда рисовать звёзды» остались в сцене, здесь только рисование.
+ * v13: ИНТЕНСИВНОСТЬ от мм/ч (intensity 0..1): рисуется и обновляется только
+ * часть массива (дождь 12..70, снег 10..50), скорость чуть растёт с intensity.
+ * Массивы фиксированные, аллокаций в кадре нет. Снос ветром — как раньше.
+ * Звёзды и их цикл в полосе обновления — без изменений.
  */
 class SceneParticles(context: Context) {
 
@@ -88,7 +88,7 @@ class SceneParticles(context: Context) {
 
     /**
      * Несколько ТЕХ ЖЕ звёзд в выезжающем продолжении неба
-     (дословно цикл из drawExtensionStars). Проверки ночь/ясно — в сцене.
+     * (дословно цикл из drawExtensionStars). Проверки ночь/ясно — в сцене.
      */
     fun drawExtensionStars(canvas: Canvas, w: Float, h: Float) {
         for (i in 0 until STAR_COUNT step 3) {
@@ -97,7 +97,10 @@ class SceneParticles(context: Context) {
         }
     }
 
-    /** Дождь с учётом ветра (дословно drawRain). */
+    /**
+     * Дождь с учётом ветра. intensity 0..1 от мм/ч:
+     * 0 → ~12 капель (морось), 1 → все 70; скорость ×(0.8+0.5·intensity).
+     */
     fun drawRain(
         canvas: Canvas,
         w: Float,
@@ -105,13 +108,17 @@ class SceneParticles(context: Context) {
         dt: Float,
         windMs: Double,
         windDirDeg: Int,
-        running: Boolean
+        running: Boolean,
+        intensity: Float
     ) {
+        val k = intensity.coerceIn(0f, 1f)
+        val active = (RAIN_COUNT * (0.18f + 0.82f * k)).toInt().coerceIn(1, RAIN_COUNT)
+        val speedK = 0.8f + 0.5f * k
         val slant = (windMs.toFloat().coerceIn(0f, 15f) / 15f) * 14f *
             (if (windDirDeg in 90..270) -1f else 1f)
-        for (i in 0 until RAIN_COUNT) {
+        for (i in 0 until active) {
             if (running) {
-                rainY[i] += rainSpeed[i] * dt
+                rainY[i] += rainSpeed[i] * speedK * dt
                 rainX[i] += slant * dt * 12f
                 if (rainY[i] > h) {
                     rainY[i] = -rainLen[i]
@@ -124,7 +131,10 @@ class SceneParticles(context: Context) {
         }
     }
 
-    /** Снег с учётом ветра и покачиванием (дословно drawSnow). */
+    /**
+     * Снег с учётом ветра и покачиванием. intensity 0..1 от мм/ч:
+     * 0 → ~10 снежинок, 1 → все 50; скорость ×(0.8+0.4·intensity).
+     */
     fun drawSnow(
         canvas: Canvas,
         w: Float,
@@ -133,13 +143,17 @@ class SceneParticles(context: Context) {
         windMs: Double,
         windDirDeg: Int,
         running: Boolean,
-        animTime: Float
+        animTime: Float,
+        intensity: Float
     ) {
+        val k = intensity.coerceIn(0f, 1f)
+        val active = (SNOW_COUNT * (0.2f + 0.8f * k)).toInt().coerceIn(1, SNOW_COUNT)
+        val speedK = 0.8f + 0.4f * k
         val drift = (windMs.toFloat().coerceIn(0f, 10f) / 10f) * 30f *
             (if (windDirDeg in 90..270) -1f else 1f)
-        for (i in 0 until SNOW_COUNT) {
+        for (i in 0 until active) {
             if (running) {
-                snowY[i] += snowSpeed[i] * dt
+                snowY[i] += snowSpeed[i] * speedK * dt
                 snowX[i] += (sin(animTime * 1.2f + snowPhase[i]) * 12f + drift) * dt
                 if (snowY[i] > h) {
                     snowY[i] = -6f
