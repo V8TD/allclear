@@ -20,17 +20,18 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
-Компас-указатель ветра. Риски ВНУТРИ, буквы СНАРУЖИ (N вверху).
-4 стиля указателя (ключ в настройках compass_pointer): nav90 / fletched / tri60 / tri45.
-Показывает КУДА дует (dir + 180). Цвет = R.color.tile_content (общий с иконками).
-Оборот ~0.7с при ПОЯВЛЕНИИ в кадре (≥60%): видимость проверяется слушателем
-прокрутки + post, НЕ в onDraw (скролл не перерисовывает виды).
-Совсем ушёл (<20%) → взвод снова. За экраном не крутится.
-Направление оборота — по чёт/нечёт секунде.
-При отсоединении снимаем callbacks и слушатель (если наблюдатель ещё жив).
-Отрицательное направление (-1 = переменный/нет данных): риски и буквы рисуем,
-стрелку НЕ рисуем и оборот не запускаем.
-*/
+ * Компас-указатель ветра. Риски ВНУТРИ, буквы СНАРУЖИ (N вверху).
+ * 4 стиля указателя (ключ в настройках compass_pointer).
+ * ПО УМОЛЧАНИЮ и ПЕРВЫМ в меню — стрелка (fletched), далее nav90 / tri60 / tri45.
+ * Показывает КУДА дует (dir + 180). Цвет = R.color.tile_content (общий с иконками).
+ * Оборот ~0.7с при ПОЯВЛЕНИИ в кадре (≥60%): видимость проверяется слушателем
+ * прокрутки + post, НЕ в onDraw (скролл не перерисовывает виды).
+ * Совсем ушёл (<20%) → взвод снова. За экраном не крутится.
+ * Направление оборота — по чёт/нечёт секунде.
+ * При отсоединении снимаем callbacks и слушатель (если наблюдатель ещё жив).
+ * Отрицательное направление (-1 = переменный/нет данных): риски и буквы рисуем,
+ * стрелку НЕ рисуем и оборот не запускаем.
+ */
 class CompassView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -41,9 +42,9 @@ class CompassView @JvmOverloads constructor(
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val needlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var needlePath: Path = Path()
-    private var tipRadius = 7.5f
+    private var tipRadius = 8f
     private var dir = -1
-    private var styleKey = "nav90"
+    private var styleKey = "fletched"
     private val labels = arrayOf("N ", "NE ", "E ", "SE ", "S ", "SW ", "W ", "NW ")
     private val spinInterpolator = DecelerateInterpolator()
     private var spinStart = -1L
@@ -55,10 +56,9 @@ class CompassView @JvmOverloads constructor(
     private val scrollListener = ViewTreeObserver.OnScrollChangedListener { maybeSpin() }
 
     companion object {
-        /** Порядок стилей в меню выбора. */
-        val STYLES = listOf("nav90", "fletched", "tri60", "tri45")
+        /** Порядок стилей в меню выбора: стрелка первая. */
+        val STYLES = listOf("fletched", "nav90", "tri60", "tri45")
         private const val SPIN_MS = 700f
-
         private const val NAV90 =
             "M12 4.5c-.1 0-.2.04-.27.11l-.08.13L6.7 17.3" +
             "c-.05.14-.02.3.09.41.13.13.34.14.49.03L12 14.8l4.72 2.94" +
@@ -108,7 +108,7 @@ class CompassView @JvmOverloads constructor(
         needlePaint.color = content
         styleKey = context
             .getSharedPreferences("allclear_settings", Context.MODE_PRIVATE)
-            .getString("compass_pointer", "nav90") ?: "nav90"
+            .getString("compass_pointer", "fletched") ?: "fletched"
         applyStyle()
     }
 
@@ -189,7 +189,6 @@ class CompassView @JvmOverloads constructor(
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy) - 1f * d
-
         for (k in 0 until 8) {
             val a = Math.toRadians(k * 45.0)
             val sx = sin(a).toFloat()
@@ -207,9 +206,7 @@ class CompassView @JvmOverloads constructor(
                 labelPaint
             )
         }
-
         if (dir < 0) return // прочерк направления: только риски и буквы, без стрелки
-
         var angle = ((dir + 180) % 360).toFloat()
         var spinning = false
         if (spinStart >= 0L) {
@@ -222,7 +219,6 @@ class CompassView @JvmOverloads constructor(
                 angle = spinFrom + (spinTo - spinFrom) * spinInterpolator.getInterpolation(t)
             }
         }
-
         val tip = r - 16f * d
         val s = tip / tipRadius
         canvas.save()
@@ -232,7 +228,6 @@ class CompassView @JvmOverloads constructor(
         canvas.translate(-12f, -12f)
         canvas.drawPath(needlePath, needlePaint)
         canvas.restore()
-
         if (spinning) postInvalidateOnAnimation()
     }
 }
