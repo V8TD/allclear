@@ -29,16 +29,16 @@ import java.util.TimeZone
 import kotlin.math.roundToInt
 
 /**
-Плитки «Подробности» (сетка 2 колонки).
-ВЕТЕР — первая, на всю ширину: компас слева, квадрат направления по центру двух строк,
-значение в ДВЕ строки одинаковым шрифтом: «Скорость xx м/с» / «Порывы yy м/с».
-Подпись «Ветер» — по центру свободной середины (без растягивания).
-ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню указателей (иконки, непрозрачный фон).
-ДЛИТЕЛЬНОЕ НАЖАТИЕ на остальные = обмен местами.
-Тинт иконок — явно из R.color.tile_content (общий с компасом).
-Направление -1 (переменный/нет данных) = прочерк в квадрате, компас без стрелки.
-Давление 0/отрицательное = прочерк, а не «0 мм рт. ст.».
-*/
+ * Плитки «Подробности» (сетка 2 колонки).
+ * ВЕТЕР — первая, на всю ширину: компас слева, иконка ветра справа,
+ * между ними ТРИ строки по центру: «Ветер · СЗ» / «Скорость xx м/с» / «Порывы yy м/с».
+ * Квадратного бейджа направления больше НЕТ — направление в первой строке.
+ * ДЛИТЕЛЬНОЕ НАЖАТИЕ на ветровую плитку = меню указателей (иконки, непрозрачный фон).
+ * ДЛИТЕЛЬНОЕ НАЖАТИЕ на остальные = обмен местами.
+ * Тинт иконок — явно из R.color.tile_content (общий с компасом).
+ * Направление -1 (переменный/нет данных) = прочерк в первой строке, компас без стрелки.
+ * Давление 0/отрицательное = прочерк, а не «0 мм рт. ст.».
+ */
 class DetailTilesAdapter(private val context: Context) :
     RecyclerView.Adapter<DetailTilesAdapter.Holder>() {
 
@@ -55,7 +55,7 @@ class DetailTilesAdapter(private val context: Context) :
     private val iconTint = ColorStateList.valueOf(
         ContextCompat.getColor(context, R.color.tile_content)
     )
-    private val badgeBg = ContextCompat.getColor(context, R.color.tile_content)
+    private val pointerColor = ContextCompat.getColor(context, R.color.tile_content)
     private val d = context.resources.displayMetrics.density
 
     private val defaultSlots = listOf(
@@ -127,12 +127,16 @@ class DetailTilesAdapter(private val context: Context) :
         return sb
     }
 
-    /** Буквы направления для квадрата («СВ», «З»…). Неизвестно → прочерк. */
+    /** Буквы направления («СВ», «З»…). Неизвестно → прочерк. */
     private fun dirToken(d: WeatherData): String {
         val compact = WeatherFormat.windCompact(context, d.windSpeed, d.windDirection)
         val sp = compact.indexOf(' ')
         return if (sp > 0) compact.substring(0, sp) else compact
     }
+
+    /** Первая строка плитки ветра: «Ветер · СЗ». Неизвестно → «Ветер · —». */
+    private fun windLabel(d: WeatherData): String =
+        label("wind") + " · " + dirToken(d)
 
     /** Ветер: две строки одинаковым шрифтом — скорость и порывы. */
     private fun windValue(d: WeatherData): CharSequence {
@@ -171,7 +175,7 @@ class DetailTilesAdapter(private val context: Context) :
         lastData = data
         tiles.clear()
         if (data != null) {
-            tiles.add(Tile("wind", label("wind"), value("wind", data), icon("wind")))
+            tiles.add(Tile("wind", windLabel(data), value("wind", data), icon("wind")))
             for (k in slots()) tiles.add(Tile(k, label(k), value(k, data), icon(k)))
         }
         notifyDataSetChanged()
@@ -241,7 +245,7 @@ class DetailTilesAdapter(private val context: Context) :
             val iv = ImageView(context).apply {
                 layoutParams = LinearLayout.LayoutParams((44 * d).toInt(), (44 * d).toInt())
                 setPadding((7 * d).toInt(), (7 * d).toInt(), (7 * d).toInt(), (7 * d).toInt())
-                setImageDrawable(CompassView.createPointerDrawable(key, badgeBg))
+                setImageDrawable(CompassView.createPointerDrawable(key, pointerColor))
                 alpha = if (key == current) 1f else 0.45f
                 contentDescription = key
                 setOnClickListener {
@@ -271,29 +275,26 @@ class DetailTilesAdapter(private val context: Context) :
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val tile = tiles[position]
+        val isWind = tile.key == "wind"
         val labelLp = holder.binding.tileLabel.layoutParams as LinearLayout.LayoutParams
-        labelLp.gravity = if (position == 0) Gravity.CENTER_HORIZONTAL else Gravity.START
+        labelLp.gravity = if (isWind) Gravity.CENTER_HORIZONTAL else Gravity.START
         holder.binding.tileLabel.layoutParams = labelLp
         holder.binding.tileLabel.text = tile.label
+        holder.binding.tileValue.gravity =
+            if (isWind) Gravity.CENTER_HORIZONTAL else Gravity.START
         holder.binding.tileValue.maxLines =
-            if (tile.key == "pressure" || tile.key == "wind") 2 else 1
+            if (tile.key == "pressure" || isWind) 2 else 1
         holder.binding.tileValue.text = tile.value
-        if (position == 0 && lastData != null) {
-            holder.binding.tileBadge.visibility = View.VISIBLE
-            holder.binding.tileBadge.text = dirToken(lastData!!)
-        } else {
-            holder.binding.tileBadge.visibility = View.GONE
-        }
         holder.binding.tileIcon.setImageResource(tile.icon)
         ImageViewCompat.setImageTintList(holder.binding.tileIcon, iconTint)
-        if (position == 0) {
+        if (isWind) {
             holder.binding.tileCompass.visibility = View.VISIBLE
             holder.binding.tileCompass.setDirection(lastData?.windDirection ?: -1)
         } else {
             holder.binding.tileCompass.visibility = View.GONE
         }
         holder.itemView.setOnLongClickListener(null)
-        if (position == 0) {
+        if (isWind) {
             holder.itemView.setOnLongClickListener { anchor ->
                 anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 showPointerMenu(anchor, holder.binding.tileCompass)
