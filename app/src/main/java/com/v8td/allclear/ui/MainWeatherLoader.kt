@@ -2,6 +2,7 @@ package com.v8td.allclear.ui
 
 import android.widget.Toast
 import com.v8td.allclear.R
+import com.v8td.allclear.data.City
 import com.v8td.allclear.data.WeatherRepository
 import com.v8td.allclear.databinding.ActivityMainBinding
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +13,10 @@ import kotlinx.coroutines.launch
  * Загрузка погоды для страниц (вынесено из MainActivity без изменения поведения).
  * По городу одновременно живёт один job (loadJobs): повторный запрос без force
  * игнорируется, с force — отменяет прежний.
+ * FORCE-REFRESH ПРИ ОТКРЫТИИ: onOpen=true (старт приложения и возврат из фона) —
+ * если сохранённым данным больше 10 минут, идём в сеть принудительно.
+ * Кэш моложе 10 минут показываем сразу; при отказе сети репозиторий сам отдаёт
+ * устаревший кэш с пометкой. Подгрузка соседей свайпом (onOpen=false) — по-прежнему.
  * Полная причина отсутствия данных показывается ВНИЗУ страницы (многострочно),
  * тост — короткий (HyperOS обрезает длинные тосты в одну строку).
  * Тосты: сеть недоступна / данные устарели — только для текущей страницы.
@@ -24,9 +29,14 @@ class MainWeatherLoader(
     private val scope: CoroutineScope
 ) {
 
+    companion object {
+        /** Возраст кэша, старше которого при открытии лезем в сеть. */
+        private const val OPEN_FORCE_AGE_MS = 10 * 60 * 1000L
+    }
+
     private val loadJobs = mutableMapOf<String, Job>()
 
-    fun loadWeatherForPage(position: Int, force: Boolean = false) {
+    fun loadWeatherForPage(position: Int, force: Boolean = false, onOpen: Boolean = false) {
         val city = adapter.getCity(position) ?: return
         val existing = loadJobs[city.id]
         if (existing?.isActive == true) {
@@ -35,7 +45,8 @@ class MainWeatherLoader(
         }
         val job = scope.launch {
             try {
-                val result = repository.getWeather(city.lat, city.lon, forceRefresh = force)
+                val effectiveForce = force || (onOpen && cacheOlderThanOpenLimit(city))
+                val result = repository.getWeather(city.lat, city.lon, forceRefresh = effectiveForce)
                 adapter.updateWeather(city.id, result.data)
                 if (position == binding.cityPager.currentItem) {
                     binding.pullRefresh.finishRefresh()
@@ -52,6 +63,12 @@ class MainWeatherLoader(
             }
         }
         loadJobs[city.id] = job
+    }
+
+    /** Есть ли кэш и старше ли он 10 минут. Нет кэша = false (сеть и так пойдёт). */
+    private suspend fun cacheOlderThanOpenLimit(city: City): Boolean {
+        val age = repository.cacheAgeMs(city.lat, city.lon) ?: return false
+        return age > OPEN_FORCE_AGE_MS
     }
 
     fun refreshCurrent(force: Boolean) {
