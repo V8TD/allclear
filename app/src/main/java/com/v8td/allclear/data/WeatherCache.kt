@@ -9,7 +9,8 @@ import java.io.File
 
 /**
  * Кэш погоды; БЛОК C: ветер/мм; ПЛИТКИ +5: пояс/высота; СУТКИ+: восход/закат по дням.
- * AQI теперь сохраняется вместе с погодой (карточка не пустеет при возврате из кэша).
+ * AQI сохраняется вместе с погодой (карточка не пустеет при возврате из кэша).
+ * ГРАДАЦИИ: wmoCode пишется/читается опционально (старый кэш без поля = null).
  * Версия схемы: старые файлы без версии инвалидируются, а не ломают чтение.
  */
 class WeatherCache(private val context: Context) {
@@ -30,7 +31,7 @@ class WeatherCache(private val context: Context) {
     private fun cacheFile(providerName: String, lat: Double, lon: Double): File {
         val la = BaseWeatherProvider.roundCoord(lat).toString().replace(".", "_").replace("-", "m")
         val lo = BaseWeatherProvider.roundCoord(lon).toString().replace(".", "_").replace("-", "m")
-        val safeProvider = providerName.replace(Regex("[^A-Za-z0-9_]"), "_")
+        val safeProvider = providerName.replace(Regex("[^A-Za-z0-9_]"), "")
         return File(cacheDir(), "cache_${safeProvider}_${la}_${lo}.json")
     }
 
@@ -89,9 +90,9 @@ class WeatherCache(private val context: Context) {
     suspend fun clearProvider(providerName: String) {
         withContext(Dispatchers.IO) {
             try {
-                val safe = providerName.replace(Regex("[^A-Za-z0-9_]"), "_")
+                val safe = providerName.replace(Regex("[^A-Za-z0-9_]"), "")
                 cacheDir().listFiles()
-                    ?.filter { it.name.startsWith("cache_${safe}_") }
+                    ?.filter { it.name.startsWith("cache${safe}_") }
                     ?.forEach { it.delete() }
             } catch (e: Exception) { }
         }
@@ -116,6 +117,7 @@ class WeatherCache(private val context: Context) {
         put("observationTime", d.observationTime)
         put("utcOffsetSeconds", d.utcOffsetSeconds ?: JSONObject.NULL)
         put("elevationMeters", d.elevationMeters ?: JSONObject.NULL)
+        put("wmoCode", d.wmoCode ?: JSONObject.NULL)
         put("airQuality", d.airQuality?.let { a ->
             JSONObject().apply {
                 put("usAqi", a.usAqi)
@@ -232,7 +234,8 @@ class WeatherCache(private val context: Context) {
             hourlyForecast = hourly,
             utcOffsetSeconds = nullableIntRaw(j, "utcOffsetSeconds"),
             elevationMeters = nullableDouble(j, "elevationMeters"),
-            airQuality = airQuality
+            airQuality = airQuality,
+            wmoCode = nullableInt(j, "wmoCode")
         )
     }
 
