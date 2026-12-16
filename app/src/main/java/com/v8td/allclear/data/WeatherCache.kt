@@ -92,7 +92,7 @@ class WeatherCache(private val context: Context) {
             try {
                 val safe = providerName.replace(Regex("[^A-Za-z0-9_]"), "")
                 cacheDir().listFiles()
-                    ?.filter { it.name.startsWith("cache${safe}_") }
+                    ?.filter { it.name.startsWith("cache_${safe}_") }
                     ?.forEach { it.delete() }
             } catch (e: Exception) { }
         }
