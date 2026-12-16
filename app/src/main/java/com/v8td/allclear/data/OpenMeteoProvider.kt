@@ -10,7 +10,7 @@ import java.util.TimeZone
  * БЛОК C: переменные ветра/направления/мм по часам и дням.
  * ПЛИТКИ +5: часовой пояс (utc_offset_seconds) и высота (elevation, метры).
  * СУТКИ+: восход/закат по дням (для маркеров суточной ленты).
- * ГРАДАЦИИ: сохраняем сырой код WMO (wmoCode) — шапка показывает полное имя.
+ * ГРАДАЦИИ: wmoCode текущей погоды + по часам/дням (иконки интенсивности в ленте).
  */
 class OpenMeteoProvider : BaseWeatherProvider() {
     override val name: String = "Open-Meteo"
@@ -122,7 +122,8 @@ class OpenMeteoProvider : BaseWeatherProvider() {
                     },
                     precipMm = hourlyMm?.optDouble(i, Double.NaN)?.let {
                         if (it.isNaN()) null else it
-                    }
+                    },
+                    wmoCode = hourlyCodes.getInt(i)
                 )
             )
         }
@@ -157,7 +158,8 @@ class OpenMeteoProvider : BaseWeatherProvider() {
                         if (it.isNaN()) null else it
                     },
                     sunrise = dSunrise,
-                    sunset = dSunset
+                    sunset = dSunset,
+                    wmoCode = dailyCodes.getInt(i)
                 )
             )
         }
@@ -229,7 +231,8 @@ class OpenMeteoProvider : BaseWeatherProvider() {
         80 -> "Небольшой ливень"
         81 -> "Ливень"
         82 -> "Сильный ливень"
-        85, 86 -> "Снегопад"
+        85 -> "Небольшой снегопад"
+        86 -> "Сильный снегопад"
         95 -> "Гроза"
         96, 99 -> "Гроза с градом"
         97 -> "Сильная гроза"
