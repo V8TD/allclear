@@ -10,9 +10,9 @@ import java.util.TimeZone
  * БЛОК C: переменные ветра/направления/мм по часам и дням.
  * ПЛИТКИ +5: часовой пояс (utc_offset_seconds) и высота (elevation, метры).
  * СУТКИ+: восход/закат по дням (для маркеров суточной ленты).
+ * ГРАДАЦИИ: сохраняем сырой код WMO (wmoCode) — шапка показывает полное имя.
  */
 class OpenMeteoProvider : BaseWeatherProvider() {
-
     override val name: String = "Open-Meteo"
 
     companion object {
@@ -183,7 +183,8 @@ class OpenMeteoProvider : BaseWeatherProvider() {
             dailyForecast = dailyList,
             hourlyForecast = hourlyList,
             utcOffsetSeconds = utcOffsetSec,
-            elevationMeters = elevation
+            elevationMeters = elevation,
+            wmoCode = wmoCode
         )
     }
 
