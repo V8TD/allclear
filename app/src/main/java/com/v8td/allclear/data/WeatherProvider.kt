@@ -39,16 +39,12 @@ data class WeatherData(
     val elevationMeters: Double? = null,
     /** AQI: качество воздуха (null — нет данных, карточка скрыта). */
     val airQuality: AirQualityData? = null,
-    /**
-     * ГРАДАЦИИ: международный код погоды WMO (null — провайдер не отдаёт).
-     * Шапка показывает полное локализованное имя по нему; conditionCode остаётся
-     * грубым (иконки/сцена/ленты). Старый кэш без поля читается как null.
-     */
+    /** ГРАДАЦИИ: международный код WMO текущей погоды (null — провайдер не отдаёт). */
     val wmoCode: Int? = null
 )
 
 /** БЛОК C: ветер/направление/мм — nullable с default (старый кэш читается).
-СУТКИ+: восход/закат по дням для маркеров суточной ленты (0 — нет данных). */
+СУТКИ+: восход/закат по дням. ИКОНКИ: wmoCode для градаций в ленте. */
 data class DailyForecast(
     val date: Long,
     val tempMin: Double,
@@ -59,7 +55,8 @@ data class DailyForecast(
     val windDirection: Int? = null,
     val precipMm: Double? = null,
     val sunrise: Long = 0L,
-    val sunset: Long = 0L
+    val sunset: Long = 0L,
+    val wmoCode: Int? = null
 )
 
 data class HourlyForecast(
@@ -70,7 +67,8 @@ data class HourlyForecast(
     val isDay: Boolean,
     val windSpeed: Double? = null,
     val windDirection: Int? = null,
-    val precipMm: Double? = null
+    val precipMm: Double? = null,
+    val wmoCode: Int? = null
 )
 
 abstract class BaseWeatherProvider : WeatherProvider {
