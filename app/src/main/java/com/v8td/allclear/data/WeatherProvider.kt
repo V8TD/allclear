@@ -37,12 +37,18 @@ data class WeatherData(
     val utcOffsetSeconds: Int? = null,
     /** ПЛИТКИ +5: высота над уровнем моря, метры (null — нет данных). */
     val elevationMeters: Double? = null,
-    /** AQI: качество воздуха (null — нет данных, карточка скрыта). В кэш не пишется. */
-    val airQuality: AirQualityData? = null
+    /** AQI: качество воздуха (null — нет данных, карточка скрыта). */
+    val airQuality: AirQualityData? = null,
+    /**
+     * ГРАДАЦИИ: международный код погоды WMO (null — провайдер не отдаёт).
+     * Шапка показывает полное локализованное имя по нему; conditionCode остаётся
+     * грубым (иконки/сцена/ленты). Старый кэш без поля читается как null.
+     */
+    val wmoCode: Int? = null
 )
 
 /** БЛОК C: ветер/направление/мм — nullable с default (старый кэш читается).
-    СУТКИ+: восход/закат по дням для маркеров суточной ленты (0 — нет данных). */
+СУТКИ+: восход/закат по дням для маркеров суточной ленты (0 — нет данных). */
 data class DailyForecast(
     val date: Long,
     val tempMin: Double,
@@ -68,7 +74,6 @@ data class HourlyForecast(
 )
 
 abstract class BaseWeatherProvider : WeatherProvider {
-
     companion object {
         val httpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
