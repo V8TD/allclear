@@ -18,6 +18,8 @@ import com.v8td.allclear.util.WeatherFormat
 /**
  * Временный маппинг кодов Yahoo/Chronus на встроенные иконки-заглушки.
  * Полные наборы (0–47, Chronus-паки) — Этап 6.
+ * ГРАДАЦИИ: conditionNameDetailed — полное локализованное имя по коду WMO (шапка);
+ * conditionName остаётся коротким (ленты/иконки/сцена).
  */
 object WeatherIcons {
     fun iconFor(code: Int, isDay: Boolean): Int = when (code) {
@@ -46,6 +48,42 @@ object WeatherIcons {
         in 13..16, 41, 42, 43, 46 -> context.getString(R.string.cond_snow)
         in 19..22 -> context.getString(R.string.cond_fog)
         else -> WeatherFormat.DASH
+    }
+
+    /**
+     * Полное имя погоды для ШАПКИ по коду WMO (градации дождя/снега/ливня/грозы).
+     * wmo == null (провайдер не отдаёт / старый кэш) → короткое имя conditionName.
+     */
+    fun conditionNameDetailed(context: Context, code: Int, wmo: Int?): String {
+        if (wmo == null) return conditionName(context, code)
+        val res = when (wmo) {
+            0 -> R.string.cond_wmo_clear
+            1 -> R.string.cond_wmo_mainly_clear
+            2 -> R.string.cond_wmo_partly
+            3 -> R.string.cond_wmo_overcast
+            45, 48 -> R.string.cond_wmo_fog
+            51 -> R.string.cond_wmo_drizzle_light
+            53 -> R.string.cond_wmo_drizzle
+            55 -> R.string.cond_wmo_drizzle_heavy
+            56, 57 -> R.string.cond_wmo_drizzle_freezing
+            61 -> R.string.cond_wmo_rain_light
+            63 -> R.string.cond_wmo_rain
+            65 -> R.string.cond_wmo_rain_heavy
+            66, 67 -> R.string.cond_wmo_rain_freezing
+            71 -> R.string.cond_wmo_snow_light
+            73 -> R.string.cond_wmo_snow
+            75 -> R.string.cond_wmo_snow_heavy
+            77 -> R.string.cond_wmo_snow_grains
+            80 -> R.string.cond_wmo_shower_light
+            81 -> R.string.cond_wmo_shower
+            82 -> R.string.cond_wmo_shower_heavy
+            85, 86 -> R.string.cond_wmo_snow_shower
+            95 -> R.string.cond_wmo_thunder
+            96, 99 -> R.string.cond_wmo_thunder_hail
+            97 -> R.string.cond_wmo_thunder_severe
+            else -> 0
+        }
+        return if (res != 0) context.getString(res) else conditionName(context, code)
     }
 }
 
@@ -79,7 +117,6 @@ class MoonPhaseView @JvmOverloads constructor(
     private val dst = RectF()
     private var illumination = 0.5f
     private var waxing = true
-
     private var photo: Bitmap? = null
     private var photoChecked = false
     private var limbKey = ""
@@ -135,7 +172,6 @@ class MoonPhaseView @JvmOverloads constructor(
         val cx = w / 2f
         val cy = h / 2f
         val k = illumination
-
         ensurePhoto((2f * r).toInt())
         val bmp = photo
         if (bmp != null) {
@@ -146,7 +182,6 @@ class MoonPhaseView @JvmOverloads constructor(
             canvas.clipPath(clipCircle)
             canvas.drawBitmap(bmp, null, dst, bitmapPaint)
             canvas.restore()
-
             val key = "$cx,$cy,$r"
             if (key != limbKey) {
                 limbKey = key
@@ -158,7 +193,6 @@ class MoonPhaseView @JvmOverloads constructor(
                 )
             }
             canvas.drawCircle(cx, cy, r, limbPaint)
-
             if (k <= 0.02f) {
                 canvas.drawCircle(cx, cy, r, shadowPaint)
             } else if (k < 0.98f) {
@@ -170,7 +204,6 @@ class MoonPhaseView @JvmOverloads constructor(
             }
             return
         }
-
         // Плоский fallback (без фото).
         canvas.drawCircle(cx, cy, r, darkPaint)
         if (k <= 0.02f) return
