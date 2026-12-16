@@ -18,7 +18,7 @@ import com.v8td.allclear.util.WeatherFormat
 /**
  * Временный маппинг кодов Yahoo/Chronus на встроенные иконки-заглушки.
  * Полные наборы (0–47, Chronus-паки) — Этап 6.
- * ГРАДАЦИИ: conditionNameDetailed — полное локализованное имя по коду WMO (шапка);
+ * ГРАДАЦИИ: conditionNameDetailed — полное локализованное имя по WMO (шапка);
  * conditionName остаётся коротким (ленты/иконки/сцена).
  */
 object WeatherIcons {
