@@ -77,7 +77,8 @@ object WeatherIcons {
             80 -> R.string.cond_wmo_shower_light
             81 -> R.string.cond_wmo_shower
             82 -> R.string.cond_wmo_shower_heavy
-            85, 86 -> R.string.cond_wmo_snow_shower
+            85 -> R.string.cond_wmo_snow_shower_light
+            86 -> R.string.cond_wmo_snow_shower_heavy
             95 -> R.string.cond_wmo_thunder
             96, 99 -> R.string.cond_wmo_thunder_hail
             97 -> R.string.cond_wmo_thunder_severe
