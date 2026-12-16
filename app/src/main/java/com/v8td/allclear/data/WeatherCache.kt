@@ -10,7 +10,8 @@ import java.io.File
 /**
  * Кэш погоды; БЛОК C: ветер/мм; ПЛИТКИ +5: пояс/высота; СУТКИ+: восход/закат по дням.
  * AQI сохраняется вместе с погодой (карточка не пустеет при возврате из кэша).
- * ГРАДАЦИИ: wmoCode пишется/читается опционально (старый кэш без поля = null).
+ * ГРАДАЦИИ: wmoCode текущей погоды + по часам/дням (опционально, старый кэш = null).
+ * ФИКС: фильтр очистки clearProvider теперь с подчёркиванием после «cache».
  * Версия схемы: старые файлы без версии инвалидируются, а не ломают чтение.
  */
 class WeatherCache(private val context: Context) {
@@ -143,6 +144,7 @@ class WeatherCache(private val context: Context) {
                     put("precipMm", f.precipMm ?: JSONObject.NULL)
                     put("sunrise", f.sunrise)
                     put("sunset", f.sunset)
+                    put("wmoCode", f.wmoCode ?: JSONObject.NULL)
                 })
             }
         })
@@ -157,6 +159,7 @@ class WeatherCache(private val context: Context) {
                     put("windSpeed", f.windSpeed ?: JSONObject.NULL)
                     put("windDirection", f.windDirection ?: JSONObject.NULL)
                     put("precipMm", f.precipMm ?: JSONObject.NULL)
+                    put("wmoCode", f.wmoCode ?: JSONObject.NULL)
                 })
             }
         })
@@ -178,7 +181,8 @@ class WeatherCache(private val context: Context) {
                         windDirection = nullableInt(o, "windDirection"),
                         precipMm = nullableDouble(o, "precipMm"),
                         sunrise = o.optLong("sunrise", 0L),
-                        sunset = o.optLong("sunset", 0L)
+                        sunset = o.optLong("sunset", 0L),
+                        wmoCode = nullableInt(o, "wmoCode")
                     )
                 )
             }
@@ -196,7 +200,8 @@ class WeatherCache(private val context: Context) {
                         isDay = o.optBoolean("isDay", true),
                         windSpeed = nullableDouble(o, "windSpeed"),
                         windDirection = nullableInt(o, "windDirection"),
-                        precipMm = nullableDouble(o, "precipMm")
+                        precipMm = nullableDouble(o, "precipMm"),
+                        wmoCode = nullableInt(o, "wmoCode")
                     )
                 )
             }
