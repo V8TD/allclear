@@ -17,6 +17,7 @@ import android.view.animation.OvershootInterpolator
 import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -32,7 +33,8 @@ data class HourlyColumn(
     val marker: Int = 0,
     val windMs: Double? = null,
     val windDir: Int? = null,
-    val mm: Double? = null
+    val mm: Double? = null,
+    val wmo: Int? = null
 )
 
 data class DailyColumn(
@@ -46,16 +48,21 @@ data class DailyColumn(
     val code: Int = 3200,
     val windMs: Double? = null,
     val windDir: Int? = null,
-    val mm: Double? = null
+    val mm: Double? = null,
+    val wmo: Int? = null
 )
 
 /**
-База лент WM8. Масштаб 1.25 (заметно крупнее прежнего 1.1) + увеличенные
-базовые шрифты/иконки. ОБЕ ленты: ровно 5 колонок на экран.
-Маркер восхода/заката: горизонт + половинка солнца + лучики + треугольник с просветом.
-Комплект 3: кисть зонтика и контур капли создаются один раз (поля класса),
-цикл покачивания продолжается только пока вид показан (isShown).
-*/
+ * База лент WM8. Масштаб 1.25 + увеличенные базовые шрифты/иконки. ОБЕ ленты: 5 колонок.
+ * Маркер восхода/заката: горизонт + половинка солнца + лучики + треугольник с просветом.
+ * Кисть зонтика и контур капли создаются один раз (поля класса).
+ * ИКОНКИ ИНТЕНСИВНОСТИ (стандарт): схема-знаки поверх облака —
+ * 1/2/3 капли (дождь/морось/ливень), 1/2/3 снежинки (снег/снегопад),
+ * солнце выглядывает у ливня/снегопада, облако темнее при сильном,
+ * молния у грозы (+град), капля+снежинка у мокрого/ледяного.
+ * Рисуются только при наличии wmo; иначе прежняя векторная иконка.
+ * Цикл покачивания продолжается только пока вид показан (isShown).
+ */
 open class StripView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -70,6 +77,7 @@ open class StripView @JvmOverloads constructor(
     protected var columns = 0
     protected open val colW = 58f * d
     protected open val stripH = 150f * d
+
     protected val textSmall = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val textValue = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val textTemp = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -84,6 +92,12 @@ open class StripView @JvmOverloads constructor(
     protected val barOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val barFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val umbrellaFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val dropMarkPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val flakePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val sunPeekPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
     protected val icons = ArrayList<Drawable?>()
     protected val path = Path()
     protected val markerRect = RectF()
@@ -92,6 +106,10 @@ open class StripView @JvmOverloads constructor(
     protected val barRect = RectF()
     protected val windArrowPath = Path()
     protected val dropPath = Path()
+    protected val cloudPath = Path()
+    protected val flakePath = Path()
+    protected val boltPath = Path()
+
     private var tDownX = 0f
     private var tDownY = 0f
 
@@ -136,6 +154,17 @@ open class StripView @JvmOverloads constructor(
         barFillPaint.style = Paint.Style.FILL
         barFillPaint.color = 0xFF4FC3F7.toInt()
         umbrellaFillPaint.style = Paint.Style.FILL
+        cloudPaint.style = Paint.Style.FILL
+        dropMarkPaint.style = Paint.Style.FILL
+        dropMarkPaint.color = 0xFF4FC3F7.toInt()
+        flakePaint.style = Paint.Style.STROKE
+        flakePaint.strokeWidth = 1.4f * d
+        flakePaint.strokeCap = Paint.Cap.ROUND
+        flakePaint.color = 0xFFECEFF1.toInt()
+        boltPaint.style = Paint.Style.FILL
+        boltPaint.color = 0xFFFFE082.toInt()
+        sunPeekPaint.style = Paint.Style.FILL
+        sunPeekPaint.color = 0xFFFFE082.toInt()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -167,15 +196,11 @@ open class StripView @JvmOverloads constructor(
     }
 
     protected fun cx(i: Int): Float = colW * i + colW / 2f
-
     protected fun tempLabel(v: Double): String = "${v.roundToInt()}°"
-
     protected fun mmLabel(v: Double): String =
         if (v < 10.0) String.format(Locale.US, "%.1f", v) else v.roundToInt().toString()
-
     protected fun mmText(mm: Double?): String =
         if (mm != null) "${mmLabel(mm)} мм" else "—"
-
     protected fun mmColor(mm: Double?): Int =
         if (mm != null && mm > 0.0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
 
@@ -267,7 +292,7 @@ open class StripView @JvmOverloads constructor(
             val c1x = x1 + (x2 - cx(i0)) / 6f
             val c1y = y1 + (y2 - ys[i0]) / 6f
             val c2x = x2 - (cx(i3) - x1) / 6f
-            val c2y = y2 - (ys[i3] - y1) / 6f
+            val c2y = y2 - (ys[i3] - ys[i0]) / 6f
             path.cubicTo(c1x, c1y, c2x, c2y, x2, y2)
         }
         canvas.drawPath(path, curvePaint)
@@ -314,6 +339,116 @@ open class StripView @JvmOverloads constructor(
         }
         markerTriPath.close()
         canvas.drawPath(markerTriPath, markerPaint)
+    }
+
+    // --- ИКОНКИ ИНТЕНСИВНОСТИ (схема-знаки, без новых ассетов) ---
+
+    private fun drawCloud(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, color: Int) {
+        cloudPaint.color = color
+        cloudPath.reset()
+        cloudPath.moveTo(x - w * 0.5f, y + h * 0.5f)
+        cloudPath.cubicTo(x - w * 0.5f, y - h * 0.1f, x - w * 0.25f, y - h * 0.35f, x - w * 0.05f, y - h * 0.25f)
+        cloudPath.cubicTo(x + w * 0.05f, y - h * 0.6f, x + w * 0.35f, y - h * 0.5f, x + w * 0.38f, y - h * 0.15f)
+        cloudPath.cubicTo(x + w * 0.5f, y - h * 0.1f, x + w * 0.5f, y + h * 0.5f, x + w * 0.35f, y + h * 0.5f)
+        cloudPath.lineTo(x - w * 0.5f, y + h * 0.5f)
+        cloudPath.close()
+        canvas.drawPath(cloudPath, cloudPaint)
+    }
+
+    private fun drawFlake(canvas: Canvas, x: Float, y: Float, r: Float) {
+        flakePath.reset()
+        for (a in 0..2) {
+            val ang = Math.toRadians((a * 60).toDouble())
+            val sx = sin(ang).toFloat() * r
+            val cy = cos(ang).toFloat() * r
+            flakePath.moveTo(x - sx, y - cy)
+            flakePath.lineTo(x + sx, y + cy)
+        }
+        canvas.drawPath(flakePath, flakePaint)
+    }
+
+    private fun drawBolt(canvas: Canvas, x: Float, y: Float, r: Float) {
+        boltPath.reset()
+        boltPath.moveTo(x, y - r)
+        boltPath.lineTo(x - r * 0.35f, y + r * 0.1f)
+        boltPath.lineTo(x - r * 0.05f, y + r * 0.1f)
+        boltPath.lineTo(x - r * 0.2f, y + r)
+        boltPath.lineTo(x + r * 0.35f, y - r * 0.1f)
+        boltPath.lineTo(x + r * 0.05f, y - r * 0.1f)
+        boltPath.close()
+        canvas.drawPath(boltPath, boltPaint)
+    }
+
+    /**
+     * Схема-иконка осадков по WMO. Возвращает true если нарисовано;
+     * false (wmo null / не осадки) → вызывающий рисует обычную векторную иконку.
+     * kind: 1 морось, 2 дождь, 3 ливень, 4 снег, 5 снегопад, 6 крупа, 7 мокрый/ледяной, 8 гроза.
+     */
+    protected fun drawPrecipGlyph(
+        canvas: Canvas,
+        i: Int,
+        centerY: Float,
+        size: Float,
+        wmo: Int?,
+        dx: Float,
+        dy: Float
+    ): Boolean {
+        if (wmo == null) return false
+        val kind = when (wmo) {
+            51, 53, 55 -> 1
+            61, 63, 65 -> 2
+            80, 81, 82 -> 3
+            71, 73, 75 -> 4
+            85, 86 -> 5
+            77 -> 6
+            56, 57, 66, 67 -> 7
+            95, 96, 97, 99 -> 8
+            else -> 0
+        }
+        if (kind == 0) return false
+        val level = when (wmo) {
+            51, 61, 71, 80, 85 -> 1
+            53, 63, 73, 81 -> 2
+            else -> 3
+        }
+        val x = cx(i) + dx
+        val y = centerY + dy
+        val s = size
+        val cloudW = s * 0.9f
+        val cloudH = s * 0.5f
+        val cloudY = y - s * 0.18f
+        if (kind == 3 || kind == 5) {
+            canvas.drawCircle(x - cloudW * 0.32f, cloudY - cloudH * 0.35f, s * 0.16f, sunPeekPaint)
+        }
+        val cloudColor = when (level) {
+            1 -> 0xFFCFD8DC.toInt()
+            2 -> 0xFFB0BEC5.toInt()
+            else -> 0xFF78909C.toInt()
+        }
+        drawCloud(canvas, x, cloudY, cloudW, cloudH, cloudColor)
+        val markY = y + s * 0.28f
+        val gap = s * 0.22f
+        val startX = x - gap * (level - 1) / 2f
+        when (kind) {
+            1, 2, 3 -> {
+                val r = if (kind == 1) s * 0.06f else s * 0.09f
+                for (k in 0 until level) drawDrop(canvas, startX + gap * k, markY, r, dropMarkPaint)
+            }
+            4, 5 -> for (k in 0 until level) drawFlake(canvas, startX + gap * k, markY, s * 0.10f)
+            6 -> for (k in 0 until 3) canvas.drawCircle(startX + gap * k, markY, s * 0.05f, dropMarkPaint)
+            7 -> {
+                drawDrop(canvas, x - gap * 0.5f, markY, s * 0.09f, dropMarkPaint)
+                drawFlake(canvas, x + gap * 0.5f, markY, s * 0.10f)
+            }
+            8 -> {
+                drawBolt(canvas, x, markY, s * 0.30f)
+                if (wmo == 96 || wmo == 99) {
+                    canvas.drawCircle(x - gap, markY, s * 0.05f, dropMarkPaint)
+                    canvas.drawCircle(x + gap, markY, s * 0.05f, dropMarkPaint)
+                }
+            }
+        }
+        return true
     }
 }
 
@@ -406,10 +541,12 @@ class HourlyStripView @JvmOverloads constructor(
         for (i in cols.indices) {
             val c = cols[i]
             val x = cx(i)
-            if (c.iconRes != 0) {
+            if (c.iconRes != 0 || c.wmo != null) {
                 val dx = if (animating) sin(t * 0.9f + i * 0.6f) * 2f * d else 0f
                 val dy = if (animating) sin(t * 1.4f + i * 0.9f) * 1.5f * d else 0f
-                drawIcon(canvas, i, 180f * d, 26f * d, dx, dy)
+                if (!drawPrecipGlyph(canvas, i, 180f * d, 26f * d, c.wmo, dx, dy)) {
+                    drawIcon(canvas, i, 180f * d, 26f * d, dx, dy)
+                }
             }
             textValue.color = 0xFFECEFF1.toInt()
             canvas.drawText(c.time, x, 206f * d, textValue)
@@ -488,7 +625,9 @@ class DailyStripView @JvmOverloads constructor(
             canvas.drawText(c.date, x, 36f * d, textSmall)
             val dx = if (animating) sin(t * 0.8f + i * 0.7f) * 2f * d else 0f
             val dy = if (animating) sin(t * 1.3f + i * 1.1f) * 1.5f * d else 0f
-            drawIcon(canvas, i, 56f * d, 30f * d, dx, dy)
+            if (!drawPrecipGlyph(canvas, i, 56f * d, 30f * d, c.wmo, dx, dy)) {
+                drawIcon(canvas, i, 56f * d, 30f * d, dx, dy)
+            }
             textSmall.color = 0xFF90A4AE.toInt()
             canvas.drawText(fit(c.desc, colW - 6f * d, textSmall), x, 82f * d, textSmall)
             textTemp.color = 0xFFECEFF1.toInt()
@@ -502,12 +641,12 @@ class DailyStripView @JvmOverloads constructor(
             val c = cols[i]
             val x = cx(i)
             textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-        if (c.prob != null) {
-            val probText = "${c.prob}%"
-            val textW = textSmall.measureText(probText)
-            drawUmbrella(canvas, x + textW / 2f + 8f * d, 232f * d, 4.2f * d, textSmall.color)
-            canvas.drawText(probText, x, 238f * d, textSmall)
-        } else {
+            if (c.prob != null) {
+                val probText = "${c.prob}%"
+                val textW = textSmall.measureText(probText)
+                drawUmbrella(canvas, x + textW / 2f + 8f * d, 232f * d, 4.2f * d, textSmall.color)
+                canvas.drawText(probText, x, 238f * d, textSmall)
+            } else {
                 canvas.drawText("—", x, 238f * d, textSmall)
             }
         }
