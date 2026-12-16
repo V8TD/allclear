@@ -30,8 +30,7 @@ import java.util.Calendar
  * и подпись нет, отступы ставит AqiCard.setup() один раз (константы).
  * Роли карточек: три точки перед названием = меню ролей; занятая роль = обмен;
  * порядок в card_slots; textAsOf всегда последний.
- * Надпись погоды в шапке — из словаря ru/en; сцена при неизвестном направлении (-1)
- * получает 0.
+ * ШАПКА: полное имя погоды по WMO (градации); ленты/иконки/сцена — короткие имена.
  * ДВЕ РАЗНЫЕ НАДПИСИ ВРЕМЕНИ:
  * «Обновлено …» = fetchedAt (когда МЫ получили данные: сеть или кэш), из загрузчика;
  * «По состоянию на …» = observationTime провайдера (расчёт/наблюдение, может быть старше).
@@ -294,7 +293,10 @@ class CityPagerAdapter(
             }
             val day = isDayNow(data)
             b.textBigTemp.text = WeatherFormat.temp(context, data.temperature)
-            b.textCondition.text = WeatherIcons.conditionName(context, data.conditionCode)
+            // ШАПКА: полное имя по WMO (градации); при null — короткое.
+            b.textCondition.text = WeatherIcons.conditionNameDetailed(
+                context, data.conditionCode, data.wmoCode
+            )
             b.textFeelsLike.text = context.getString(R.string.feels_like) + " " +
                 WeatherFormat.temp(context, data.feelsLike)
             // «Обновлено» = когда МЫ получили данные (сеть или кэш), не время провайдера.
