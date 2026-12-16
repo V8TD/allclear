@@ -88,6 +88,8 @@
     <string name="cond_wmo_shower">Showers</string>
     <string name="cond_wmo_shower_heavy">Heavy showers</string>
     <string name="cond_wmo_snow_shower">Snow showers</string>
+    <string name="cond_wmo_snow_shower_light">Light snow showers</string>
+    <string name="cond_wmo_snow_shower_heavy">Heavy snow showers</string>
     <string name="cond_wmo_thunder">Thunderstorm</string>
     <string name="cond_wmo_thunder_hail">Thunderstorm with hail</string>
     <string name="cond_wmo_thunder_severe">Severe thunderstorm</string>
