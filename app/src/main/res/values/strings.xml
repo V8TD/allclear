@@ -70,7 +70,6 @@
     <string name="cond_clear">Ясно</string>
     <string name="cond_fair">Малооблачно</string>
     <string name="cond_cloudy">Облачно</string>
-    <!-- Короткая форма переменной облачности: помещается в колонку целиком -->
     <string name="cond_partly">Переменно</string>
     <string name="cond_overcast">Пасмурно</string>
     <string name="cond_thunder">Гроза</string>
