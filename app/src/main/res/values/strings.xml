@@ -100,6 +100,8 @@
     <string name="cond_wmo_shower">Ливень</string>
     <string name="cond_wmo_shower_heavy">Сильный ливень</string>
     <string name="cond_wmo_snow_shower">Снегопад</string>
+    <string name="cond_wmo_snow_shower_light">Небольшой снегопад</string>
+    <string name="cond_wmo_snow_shower_heavy">Сильный снегопад</string>
     <string name="cond_wmo_thunder">Гроза</string>
     <string name="cond_wmo_thunder_hail">Гроза с градом</string>
     <string name="cond_wmo_thunder_severe">Сильная гроза</string>
