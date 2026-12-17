@@ -50,12 +50,15 @@ data class DailyColumn(
 )
 
 /**
-База лент WM8. Масштаб 1.25 (заметно крупнее прежнего 1.1) + увеличенные
-базовые шрифты/иконки. ОБЕ ленты: ровно 5 колонок на экран.
-Маркер восхода/заката: горизонт + половинка солнца + лучики + треугольник с просветом.
-Комплект 3: кисть зонтика и контур капли создаются один раз (поля класса),
-цикл покачивания продолжается только пока вид показан (isShown).
-*/
+ * База лент WM8. Масштаб 1.25 + увеличенные базовые шрифты/иконки.
+ * ОБЕ ленты: ровно 5 колонок на экран.
+ * Вероятность осадков = ЗОНТ в обеих лентах (почасовая y=12f, ежедневная y=232f).
+ * Количество осадков: почасовая = капля (мм), ежедневная = столбик.
+ * Маркер восхода/заката: горизонт + половинка солнца + лучики + треугольник.
+ * Кисть зонтика и контур капли создаются один раз (поля класса),
+ * цикл покачивания продолжается только пока вид показан (isShown).
+ * Иконки — встроенные векторные (наборы Erik/QWeather отложены).
+ */
 open class StripView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -70,6 +73,7 @@ open class StripView @JvmOverloads constructor(
     protected var columns = 0
     protected open val colW = 58f * d
     protected open val stripH = 150f * d
+
     protected val textSmall = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val textValue = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val textTemp = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -84,6 +88,7 @@ open class StripView @JvmOverloads constructor(
     protected val barOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val barFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val umbrellaFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
     protected val icons = ArrayList<Drawable?>()
     protected val path = Path()
     protected val markerRect = RectF()
@@ -92,6 +97,7 @@ open class StripView @JvmOverloads constructor(
     protected val barRect = RectF()
     protected val windArrowPath = Path()
     protected val dropPath = Path()
+
     private var tDownX = 0f
     private var tDownY = 0f
 
@@ -167,9 +173,7 @@ open class StripView @JvmOverloads constructor(
     }
 
     protected fun cx(i: Int): Float = colW * i + colW / 2f
-
     protected fun tempLabel(v: Double): String = "${v.roundToInt()}°"
-
     protected fun mmLabel(v: Double): String =
         if (v < 10.0) String.format(Locale.US, "%.1f", v) else v.roundToInt().toString()
 
@@ -227,7 +231,14 @@ open class StripView @JvmOverloads constructor(
         canvas.drawPath(dropPath, paint)
     }
 
-    protected fun drawAmountBar(canvas: Canvas, x: Float, topY: Float, h: Float, w: Float, mm: Double?) {
+    protected fun drawAmountBar(
+        canvas: Canvas,
+        x: Float,
+        topY: Float,
+        h: Float,
+        w: Float,
+        mm: Double?
+    ) {
         barRect.set(x - w / 2f, topY, x + w / 2f, topY + h)
         canvas.drawRect(barRect, barOutlinePaint)
         if (mm != null && mm > 0.0) {
@@ -238,7 +249,14 @@ open class StripView @JvmOverloads constructor(
         }
     }
 
-    protected fun drawWindArrow(canvas: Canvas, x: Float, y: Float, dirDeg: Int, size: Float, color: Int) {
+    protected fun drawWindArrow(
+        canvas: Canvas,
+        x: Float,
+        y: Float,
+        dirDeg: Int,
+        size: Float,
+        color: Int
+    ) {
         glyphPaint.color = color
         canvas.save()
         canvas.translate(x, y)
@@ -380,7 +398,10 @@ class HourlyStripView @JvmOverloads constructor(
             textSmall.color = probColor
             val probText = if (c.prob != null) "${c.prob}%" else "—"
             canvas.drawText(probText, x - 4f * d, 18f * d, textSmall)
-            drawUmbrella(canvas, x + textSmall.measureText(probText) / 2f + 4f * d, 12f * d, 4.2f * d, probColor)
+            drawUmbrella(
+                canvas, x + textSmall.measureText(probText) / 2f + 4f * d,
+                12f * d, 4.2f * d, probColor
+            )
             drawAmountBar(canvas, x, 26f * d, 20f * d, 15f * d, c.mm)
             textSmall.color = mmColor(c.mm)
             val mmT = mmText(c.mm)
@@ -502,12 +523,12 @@ class DailyStripView @JvmOverloads constructor(
             val c = cols[i]
             val x = cx(i)
             textSmall.color = if ((c.prob ?: 0) > 0) 0xFF4FC3F7.toInt() else 0xFF78909C.toInt()
-        if (c.prob != null) {
-            val probText = "${c.prob}%"
-            val textW = textSmall.measureText(probText)
-            drawUmbrella(canvas, x + textW / 2f + 8f * d, 232f * d, 4.2f * d, textSmall.color)
-            canvas.drawText(probText, x, 238f * d, textSmall)
-        } else {
+            if (c.prob != null) {
+                val probText = "${c.prob}%"
+                val textW = textSmall.measureText(probText)
+                drawUmbrella(canvas, x + textW / 2f + 8f * d, 232f * d, 4.2f * d, textSmall.color)
+                canvas.drawText(probText, x, 238f * d, textSmall)
+            } else {
                 canvas.drawText("—", x, 238f * d, textSmall)
             }
         }
