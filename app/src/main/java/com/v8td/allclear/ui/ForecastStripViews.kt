@@ -211,9 +211,11 @@ open class StripView @JvmOverloads constructor(
         return "$t…"
     }
 
-    protected fun loadIcons(resIds: List<Int>) {
+    protected fun loadColumnIcons(codes: List<Int>, fallbacks: List<Int>) {
         icons.clear()
-        for (r in resIds) icons.add(if (r == 0) null else ContextCompat.getDrawable(context, r))
+        for (i in codes.indices) {
+            icons.add(WeatherIconPacks.drawableFor(context, codes[i], fallbacks.getOrNull(i) ?: 0))
+        }
     }
 
     protected fun drawIcon(
@@ -489,7 +491,7 @@ class HourlyStripView @JvmOverloads constructor(
     fun setData(list: List<HourlyColumn>) {
         cols = list
         columns = list.size
-        loadIcons(list.map { it.iconRes })
+        loadColumnIcons(list.map { it.code }, list.map { it.iconRes })
         var mn = Double.MAX_VALUE
         var mx = -Double.MAX_VALUE
         for (c in list) { mn = min(mn, c.temp); mx = max(mx, c.temp) }
@@ -597,7 +599,7 @@ class DailyStripView @JvmOverloads constructor(
     fun setData(list: List<DailyColumn>) {
         cols = list
         columns = list.size
-        loadIcons(list.map { it.iconRes })
+        loadColumnIcons(list.map { it.code }, list.map { it.iconRes })
         var mnMax = Double.MAX_VALUE; var mxMax = -Double.MAX_VALUE
         var mnMin = Double.MAX_VALUE; var mxMin = -Double.MAX_VALUE
         for (c in list) {
