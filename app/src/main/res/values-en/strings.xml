@@ -26,6 +26,10 @@
     <string name="settings">Settings</string>
     <string name="provider_source">Weather source</string>
     <string name="provider_metar">METAR (airport)</string>
+    <string name="icon_pack_title">Icon pack</string>
+    <string name="icon_pack_miui">MIUI (colored)</string>
+    <string name="icon_pack_erik">Erik Flowers</string>
+    <string name="icon_pack_qweather">QWeather</string>
     <string name="cancel">Cancel</string>
     <string name="ok">OK</string>
     <string name="delete">Delete</string>
