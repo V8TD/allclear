@@ -49,6 +49,11 @@ class CityPagerAdapter(
         cities.clear(); cities.addAll(list); notifyDataSetChanged()
     }
 
+        /** Смена набора иконок: перерисовать страницы без запроса в сеть. */
+    fun refreshIcons() {
+        notifyDataSetChanged()
+    }
+
     fun getCity(position: Int): City? = cities.getOrNull(position)
 
     fun updateWeather(cityId: String, data: WeatherData?, fetchedAt: Long = 0L) {
