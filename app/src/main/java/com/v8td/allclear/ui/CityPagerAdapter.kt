@@ -25,11 +25,11 @@ import java.util.Calendar
  * РАЗДЕЛЕНИЕ page_city.xml: include → адреса на уровень глубже.
  * Геометрия AQI — фикс-константы (AqiCard.setup).
  * Роли карточек: три точки = меню ролей; занятая роль = обмен; card_slots.
- * ШАПКА: полное имя по WMO (градации); ленты/иконки/сцена — короткие имена.
- * ИКОНКИ ЛЕНТ: wmo по колонкам (интенсивность); почасовая — zip с hourlyForecast
- * только при совпадении размеров (маркеры не вставляют колонки), иначе fallback.
- * ДВЕ НАДПИСИ ВРЕМЕНИ: «Обновлено …» = fetchedAt; «По состоянию на …» = observationTime.
+ * ШАПКА: полное имя погоды по WMO (градации); ленты/иконки/сцена — короткие имена.
+ * ДВЕ НАДПИСИ ВРЕМЕНИ: «Обновлено …» = fetchedAt (когда МЫ получили данные);
+ * «По состоянию на …» = observationTime провайдера.
  * hourlyColumns строится ОДИН раз; мм/ч первой колонки → сцена (precipMm).
+ * ИКОНКИ: только встроенные векторные; наборы Erik/QWeather отложены.
  */
 class CityPagerAdapter(
     private val context: Context
@@ -47,11 +47,6 @@ class CityPagerAdapter(
 
     fun submitCities(list: List<City>) {
         cities.clear(); cities.addAll(list); notifyDataSetChanged()
-    }
-
-        /** Смена набора иконок: перерисовать страницы без запроса в сеть. */
-    fun refreshIcons() {
-        notifyDataSetChanged()
     }
 
     fun getCity(position: Int): City? = cities.getOrNull(position)
@@ -146,6 +141,7 @@ class CityPagerAdapter(
             miniRow.apply(data)
         }
 
+        /** Порядок ролей карточек по умолчанию (AQI после ежедневной, как WM8). */
         private val cardRoleKeys = listOf("hourly", "daily", "aqi", "details", "astronomy")
 
         init {
@@ -190,6 +186,7 @@ class CityPagerAdapter(
             }
         )
 
+        /** Ставит карточки в порядке card_slots; textAsOf остаётся последним. */
         private fun ensureCardOrder() {
             val keys = cardKeys()
             for (i in keys.indices) {
@@ -202,6 +199,7 @@ class CityPagerAdapter(
             }
         }
 
+        /** Три точки перед названием + тап по названию = меню ролей; занятая роль = обмен. */
         private fun setupCardChoosers() {
             val dens = binding.root.resources.displayMetrics.density
             val headers = listOf(
@@ -289,21 +287,21 @@ class CityPagerAdapter(
             }
             val day = isDayNow(data)
             b.textBigTemp.text = WeatherFormat.temp(context, data.temperature)
+            // ШАПКА: полное имя по WMO (градации); при null — короткое.
             b.textCondition.text = WeatherIcons.conditionNameDetailed(
                 context, data.conditionCode, data.wmoCode
             )
             b.textFeelsLike.text = context.getString(R.string.feels_like) + " " +
                 WeatherFormat.temp(context, data.feelsLike)
+            // «Обновлено» = когда МЫ получили данные (сеть или кэш), не время провайдера.
             val fetchedAt = fetchedAtMap[city.id] ?: 0L
             b.textUpdated.text = WeatherFormat.updatedAgo(
                 context,
                 if (fetchedAt > 0L) fetchedAt else System.currentTimeMillis()
             )
             applyMiniRow(data)
-            val built = HourlyColumnsBuilder.build(context, data)
-            val hourlyColumns = if (built.size == data.hourlyForecast.size)
-                built.zip(data.hourlyForecast) { col, h -> col.copy(wmo = h.wmoCode) }
-            else built
+            // Колонки почасовой ленты строим ОДИН раз: лента + мм/ч для сцены.
+            val hourlyColumns = HourlyColumnsBuilder.build(context, data)
             b.sceneView.setWeather(
                 data.conditionCode, day, data.windSpeed,
                 data.windDirection.takeIf { it >= 0 } ?: 0,
@@ -322,13 +320,13 @@ class CityPagerAdapter(
                     code = d.conditionCode,
                     windMs = d.windSpeed,
                     windDir = d.windDirection,
-                    mm = d.precipMm,
-                    wmo = d.wmoCode
+                    mm = d.precipMm
                 )
             })
             tilesAdapter.submit(data)
             bindAstronomy(data)
             aqiCard.bind(data)
+            // «По состоянию на» = время расчёта/наблюдения провайдера.
             val asOfTime = if (data.observationTime > 0) data.observationTime
             else System.currentTimeMillis()
             b.textAsOf.text = context.getString(
