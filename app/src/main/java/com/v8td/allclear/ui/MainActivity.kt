@@ -137,7 +137,20 @@ class MainActivity : AppCompatActivity() {
                     item.isChecked = pair.first == current
                 }
                 sub.setGroupCheckable(1, true, true)
-                menu.add(0, 2, 2, R.string.settings)
+                val iconSub = menu.addSubMenu(0, 4, 2, R.string.icon_pack_title)
+                val packs = listOf(
+                    WeatherIconPacks.PACK_MIUI to getString(R.string.icon_pack_miui),
+                    WeatherIconPacks.PACK_ERIK to getString(R.string.icon_pack_erik),
+                    WeatherIconPacks.PACK_QWEATHER to getString(R.string.icon_pack_qweather)
+                )
+                val curPack = WeatherIconPacks.currentPack(this@MainActivity)
+                for ((n, p) in packs.withIndex()) {
+                    val pi = iconSub.add(2, 200 + n, n, p.second)
+                    pi.isCheckable = true
+                    pi.isChecked = p.first == curPack
+                }
+                iconSub.setGroupCheckable(2, true, true)
+                menu.add(0, 2, 3, R.string.settings)
                 setOnMenuItemClickListener { item ->
                     when {
                         item.itemId == 1 -> {
@@ -145,6 +158,15 @@ class MainActivity : AppCompatActivity() {
                         }
                         item.itemId == 2 -> {
                             Toast.makeText(this@MainActivity, R.string.settings, Toast.LENGTH_SHORT).show()
+                            true
+                        }                        item.itemId in 200..202 -> {
+                            val pack = listOf(
+                                WeatherIconPacks.PACK_MIUI,
+                                WeatherIconPacks.PACK_ERIK,
+                                WeatherIconPacks.PACK_QWEATHER
+                            )[item.itemId - 200]
+                            WeatherIconPacks.setPack(this@MainActivity, pack)
+                            adapter.refreshIcons()
                             true
                         }
                         item.itemId >= 100 -> {
