@@ -8,21 +8,23 @@ import androidx.work.WorkerParameters
 import com.v8td.allclear.data.CityStore
 import com.v8td.allclear.data.WeatherRepository
 import com.v8td.allclear.util.AppSettings
+import com.v8td.allclear.widget.WidgetUpdater
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
 /**
-Фоновое обновление погоды (WorkManager, период ~60 мин).
-Соблюдает тихие часы и режим «только Wi-Fi».
-Тихие часы проверяются ПЕРЕД КАЖДЫМ городом: если ночь наступила уже во время
-работы, оставшиеся города не трогаем.
-MET Norway в фоне репозиторий сам заменяет на Open-Meteo.
-Обновляет ВСЕ сохранённые города (включая ручные), а не только авто-город:
-иначе при выключенном автоопределении фон всегда пропускал работу.
-Между городами пауза 1.2 с — вежливая нагрузка на API.
-Частичный успех (обновилась хотя бы часть городов) считаем успехом:
-система не наказывает приложение и не отключает фоновые обновления.
-*/
+ * Фоновое обновление погоды (WorkManager, период ~60 мин).
+ * Соблюдает тихие часы и режим «только Wi-Fi».
+ * Тихие часы проверяются ПЕРЕД КАЖДЫМ городом: если ночь наступила уже во время
+ * работы, оставшиеся города не трогаем.
+ * MET Norway в фоне репозиторий сам заменяет на Open-Meteo.
+ * Обновляет ВСЕ сохранённые города (включая ручные), а не только авто-город:
+ * иначе при выключенном автоопределении фон всегда пропускал работу.
+ * Между городами пауза 1.2 с — вежливая нагрузка на API.
+ * Частичный успех (обновилась хотя бы часть городов) считаем успехом:
+ * система не наказывает приложение и не отключает фоновые обновления.
+ * После успеха рассылаем виджеты (из кэша, без доп. сети).
+ */
 class WeatherUpdateWorker(
     appContext: Context,
     params: WorkerParameters
@@ -62,6 +64,7 @@ class WeatherUpdateWorker(
         }
         return if (anySuccess) {
             settings.lastSkipReason = null
+            WidgetUpdater.pushAll(applicationContext)
             Result.success()
         } else {
             Result.retry()
