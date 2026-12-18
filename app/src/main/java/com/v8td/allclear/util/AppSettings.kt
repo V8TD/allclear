@@ -39,15 +39,6 @@ class AppSettings(context: Context) {
 
         // Геолокация
         const val KEY_AUTO_LOCATION = "auto_location_enabled"
-        const val KEY_SHOW_DISTRICT = "show_district"
-
-        // Подробность строки под городом (меню «три точки»)
-        const val KEY_ADDRESS_DETAIL = "address_detail"
-        const val DETAIL_REGION = 0          // область/край
-        const val DETAIL_DISTRICT = 1        // район города
-        const val DETAIL_NEIGHBOURHOOD = 2   // микрорайон
-        const val DETAIL_NONE = 3            // ничего не показывать
-        const val DEFAULT_ADDRESS_DETAIL = DETAIL_DISTRICT
 
         const val DEFAULT_QUIET_START = 23
         const val DEFAULT_QUIET_END = 7
@@ -140,17 +131,6 @@ class AppSettings(context: Context) {
     var autoLocationEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_LOCATION, true)
         set(value) = prefs.edit { putBoolean(KEY_AUTO_LOCATION, value) }
-
-    var showDistrict: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_DISTRICT, false)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_DISTRICT, value) }
-
-    /** Подробность строки под городом; стандарт — район города. */
-    var addressDetail: Int
-        get() = prefs.getInt(KEY_ADDRESS_DETAIL, DEFAULT_ADDRESS_DETAIL)
-        set(value) = prefs.edit {
-            putInt(KEY_ADDRESS_DETAIL, value.coerceIn(DETAIL_REGION, DETAIL_NONE))
-        }
 
     /** Проверка тихих часов (переход через полночь поддерживается). */
     fun isQuietHoursNow(hourOfDay: Int): Boolean {
