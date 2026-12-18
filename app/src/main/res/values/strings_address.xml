@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="address_detail_title">Строка под городом</string>
-    <string name="detail_region">Область/край</string>
-    <string name="detail_district">Район города</string>
-    <string name="detail_neighbourhood">Микрорайон</string>
-    <string name="detail_none">Ничего не показывать</string>
-</resources>
