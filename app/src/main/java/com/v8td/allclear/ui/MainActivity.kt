@@ -17,7 +17,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import com.v8td.allclear.R
-import com.v8td.allclear.data.City
 import com.v8td.allclear.data.CityStore
 import com.v8td.allclear.data.WeatherRepository
 import com.v8td.allclear.databinding.ActivityMainBinding
@@ -38,8 +37,6 @@ import kotlinx.coroutines.launch
  * МЕНЮ ИСТОЧНИКА: подменю «Источник погоды» с галочкой у текущего провайдера;
  * выбор сохраняет providerId и сразу принудительно обновляет текущую страницу.
  * METAR = наблюдение аэропорта (подписан «аэропорт»), прогноз доливается Open-Meteo.
- * МЕНЮ ПОДРОБНОСТИ: подменю «Строка под городом» (область/район/микрорайон/ничего);
- * выбор сохраняется и сразу переспрашивает имя авто-города (один запрос Nominatim).
  * ПОСЛЕ РАЗДЕЛЕНИЯ: здесь только каркас — инсеты, меню, старт геолокации,
  * жизненный цикл и фикс масштаба шрифта.
  * Вынесено дословно (поведение не меняется):
@@ -145,22 +142,7 @@ class MainActivity : AppCompatActivity() {
                     item.isChecked = pair.first == current
                 }
                 sub.setGroupCheckable(1, true, true)
-                // Подменю подробности строки под городом: галочка у текущего уровня.
-                val detailOptions = listOf(
-                    AppSettings.DETAIL_REGION to R.string.detail_region,
-                    AppSettings.DETAIL_DISTRICT to R.string.detail_district,
-                    AppSettings.DETAIL_NEIGHBOURHOOD to R.string.detail_neighbourhood,
-                    AppSettings.DETAIL_NONE to R.string.detail_none
-                )
-                val currentDetail = settings.addressDetail
-                val detailSub = menu.addSubMenu(0, 4, 2, R.string.address_detail_title)
-                for ((n, pair) in detailOptions.withIndex()) {
-                    val item = detailSub.add(2, 200 + n, n, pair.second)
-                    item.isCheckable = true
-                    item.isChecked = pair.first == currentDetail
-                }
-                detailSub.setGroupCheckable(2, true, true)
-                menu.add(0, 2, 3, R.string.settings)
+                menu.add(0, 2, 2, R.string.settings)
                 setOnMenuItemClickListener { item ->
                     when {
                         item.itemId == 1 -> {
@@ -168,14 +150,6 @@ class MainActivity : AppCompatActivity() {
                         }
                         item.itemId == 2 -> {
                             Toast.makeText(this@MainActivity, R.string.settings, Toast.LENGTH_SHORT).show()
-                            true
-                        }
-                        item.itemId >= 200 -> {
-                            val chosen = detailOptions[item.itemId - 200].first
-                            if (chosen != settings.addressDetail) {
-                                settings.addressDetail = chosen
-                                applyAddressDetail(chosen)
-                            }
                             true
                         }
                         item.itemId >= 100 -> {
@@ -225,28 +199,12 @@ class MainActivity : AppCompatActivity() {
                 showHint(getString(R.string.location_unavailable))
                 return@launch
             }
-            val cityName = locationHelper.reverseGeocode(coords.first, coords.second)
-                ?: getString(R.string.current_location)
-            cityStore.upsertAutoCity(cityName, null, coords.first, coords.second)
+            val geo = locationHelper.reverseGeocode(coords.first, coords.second)
+            val cityName = geo?.first ?: getString(R.string.current_location)
+            val region = geo?.second
+            cityStore.upsertAutoCity(cityName, region, coords.first, coords.second)
             showCities(cityStore.getAll())
             loader.loadWeatherForPage(0)
-        }
-    }
-
-    /**
-     * Смена подробности строки под городом: один повторный запрос Nominatim
-     * по сохранённым координатам авто-города; имя обновляется сразу, без переустановки.
-     * Если авто-города нет или сеть не ответила — настройка сохранена,
-     * применится при следующем определении.
-     */
-    private fun applyAddressDetail(detail: Int) {
-        lifecycleScope.launch {
-            val auto = cityStore.getAutoCity() ?: return@launch
-            val name = locationHelper.reverseGeocode(auto.lat, auto.lon, detail = detail)
-            if (name != null) {
-                cityStore.upsertAutoCity(name, null, auto.lat, auto.lon)
-                showCities(cityStore.getAll())
-            }
         }
     }
 
