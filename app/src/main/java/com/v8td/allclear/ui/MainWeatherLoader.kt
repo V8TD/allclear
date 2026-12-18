@@ -5,6 +5,7 @@ import com.v8td.allclear.R
 import com.v8td.allclear.data.City
 import com.v8td.allclear.data.WeatherRepository
 import com.v8td.allclear.databinding.ActivityMainBinding
+import com.v8td.allclear.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
  * ВРЕМЯ ОБНОВЛЕНИЯ: после запроса спрашиваем возраст кэша и передаём в адаптер
  * fetchedAt = момент, когда данные реально получены (сеть или кэш).
  * Надпись «Обновлено …» считается от fetchedAt, а НЕ от времени провайдера.
+ * После обновления рассылаем виджеты (из кэша, без доп. сети).
  * Полная причина отсутствия данных показывается ВНИЗУ страницы (многострочно),
  * тост — короткий (HyperOS обрезает длинные тосты в одну строку).
  * Тосты: сеть недоступна / данные устарели — только для текущей страницы.
@@ -55,6 +57,7 @@ class MainWeatherLoader(
                 val fetchedAt = if (age != null) System.currentTimeMillis() - age
                 else System.currentTimeMillis()
                 adapter.updateWeather(city.id, result.data, fetchedAt)
+                WidgetUpdater.pushAll(activity)
                 if (position == binding.cityPager.currentItem) {
                     binding.pullRefresh.finishRefresh()
                     // Полная причина — внизу страницы; тост короткий.
