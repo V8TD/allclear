@@ -25,6 +25,7 @@ import kotlin.coroutines.resume
 /**
  * Геолокация без Google Play Services (системный LocationManager).
  * Обратное геокодирование — Nominatim (OSM), лимит 1 запрос/сек, User-Agent обязателен.
+ * Возвращает ПАРУ: (название города, регион/область/край).
  * Координаты СОХРАНЯЮТСЯ в AppSettings — фоновый воркер их видит.
  * Сначала свежая последняя локация (мгновенно, без включения GPS),
  * только если её нет/старая — одиночный запрос обновления.
@@ -160,21 +161,17 @@ class LocationHelper(private val context: Context) {
     }
 
     /**
-     * Название города по координатам (Nominatim) с выбранной подробностью.
-     * Определение по ТОЧКЕ GPS (контуры OSM), не по почтовому адресу.
-     * zoom под уровень: область=10, район города=12, микрорайон=14.
-     * Если выбранного уровня в ответе нет — берём более крупный
-     * (микрорайон → район → область), если нет ничего — просто город.
-     * Результат («Город» или «Город, Подробность») сохраняется в настройки.
-     * @param showDistrict оставлен для совместимости вызовов; тумблер — этап 7.
-     * @param detail уровень подробности (AppSettings.DETAIL_*), по умолчанию из настроек.
+     * Название города и регион по координатам (Nominatim).
+     * Возвращает ПАРУ: (город, регион/область/край).
+     * Районы города и микрорайоны НЕ определяем: данные OSM для них нестабильны
+     * (коробки точек накрывают соседние территории), а структурированных полей
+     * нет. Нормальные альтернативы (Яндекс/2ГИС/DaData/Google) — в отложенном.
+     * Результат (только город) сохраняется в настройки.
      */
     suspend fun reverseGeocode(
         lat: Double,
-        lon: Double,
-        showDistrict: Boolean = settings.showDistrict,
-        detail: Int = settings.addressDetail
-    ): String? = withContext(Dispatchers.IO) {
+        lon: Double
+    ): Pair<String, String?>? = withContext(Dispatchers.IO) {
         // Соблюдаем лимит 1 запрос/сек, не блокируя поток пула
         geocodeMutex.withLock {
             val wait = 1100L - (System.currentTimeMillis() - lastGeocodeRequestAt)
@@ -182,13 +179,8 @@ class LocationHelper(private val context: Context) {
             lastGeocodeRequestAt = System.currentTimeMillis()
         }
         try {
-            val zoom = when (detail) {
-                AppSettings.DETAIL_DISTRICT -> 12
-                AppSettings.DETAIL_NEIGHBOURHOOD -> 14
-                else -> 10
-            }
             val url = "$NOMINATIM_URL?format=json&lat=$lat&lon=$lon" +
-                "&zoom=$zoom&accept-language=ru,en"
+                "&zoom=10&accept-language=ru,en"
             val request = Request.Builder()
                 .url(url)
                 .addHeader("User-Agent", USER_AGENT)
@@ -204,25 +196,9 @@ class LocationHelper(private val context: Context) {
                 .firstNotNullOfOrNull { key ->
                     address.optString(key).takeIf { it.isNotEmpty() }
                 } ?: return@withContext null
-            // Все уровни берём из одного ответа — лишних запросов нет.
-            val district = listOf("city_district", "borough")
-                .firstNotNullOfOrNull { key ->
-                    address.optString(key).takeIf { it.isNotEmpty() }
-                }
-            val micro = listOf("suburb", "neighbourhood")
-                .firstNotNullOfOrNull { key ->
-                    address.optString(key).takeIf { it.isNotEmpty() }
-                }
             val region = address.optString("state").takeIf { it.isNotEmpty() }
-            val suffix = when (detail) {
-                AppSettings.DETAIL_NONE -> null
-                AppSettings.DETAIL_REGION -> region
-                AppSettings.DETAIL_DISTRICT -> district ?: region
-                else -> micro ?: district ?: region
-            }?.takeIf { it != city }
-            val result = if (suffix != null) "$city, $suffix" else city
-            settings.lastCity = result
-            result
+            settings.lastCity = city
+            Pair(city, region)
         } catch (e: Exception) {
             null
         }
