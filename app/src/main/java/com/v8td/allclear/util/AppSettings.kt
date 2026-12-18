@@ -41,6 +41,14 @@ class AppSettings(context: Context) {
         const val KEY_AUTO_LOCATION = "auto_location_enabled"
         const val KEY_SHOW_DISTRICT = "show_district"
 
+        // Подробность строки под городом (меню «три точки»)
+        const val KEY_ADDRESS_DETAIL = "address_detail"
+        const val DETAIL_REGION = 0          // область/край
+        const val DETAIL_DISTRICT = 1        // район города
+        const val DETAIL_NEIGHBOURHOOD = 2   // микрорайон
+        const val DETAIL_NONE = 3            // ничего не показывать
+        const val DEFAULT_ADDRESS_DETAIL = DETAIL_DISTRICT
+
         const val DEFAULT_QUIET_START = 23
         const val DEFAULT_QUIET_END = 7
         const val DEFAULT_INTERVAL_MIN = 60
@@ -51,7 +59,6 @@ class AppSettings(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     // --- Провайдер ---
-
     var providerId: String
         get() = prefs.getString(KEY_PROVIDER, "open_meteo") ?: "open_meteo"
         set(value) = prefs.edit { putString(KEY_PROVIDER, value) }
@@ -65,7 +72,6 @@ class AppSettings(context: Context) {
         set(value) = prefs.edit { putString(KEY_METAR_ICAO, value.trim().uppercase()) }
 
     // --- Состояние обновления ---
-
     var lastError: String?
         get() = prefs.getString(KEY_LAST_ERROR, null)
         set(value) = prefs.edit {
@@ -83,7 +89,6 @@ class AppSettings(context: Context) {
         }
 
     // --- Координаты ---
-
     /** Сохранить координаты (вызывается из LocationHelper). null = очистить. */
     fun saveLocation(lat: Double?, lon: Double?, city: String?) {
         prefs.edit {
@@ -113,7 +118,6 @@ class AppSettings(context: Context) {
         set(value) = prefs.edit { putLong(KEY_LOCATION_TIME, value) }
 
     // --- Фоновые обновления ---
-
     var quietStart: Int
         get() = prefs.getInt(KEY_QUIET_START, DEFAULT_QUIET_START)
         set(value) = prefs.edit { putInt(KEY_QUIET_START, value.coerceIn(0, 23)) }
@@ -133,7 +137,6 @@ class AppSettings(context: Context) {
         }
 
     // --- Геолокация ---
-
     var autoLocationEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_LOCATION, true)
         set(value) = prefs.edit { putBoolean(KEY_AUTO_LOCATION, value) }
@@ -141,6 +144,13 @@ class AppSettings(context: Context) {
     var showDistrict: Boolean
         get() = prefs.getBoolean(KEY_SHOW_DISTRICT, false)
         set(value) = prefs.edit { putBoolean(KEY_SHOW_DISTRICT, value) }
+
+    /** Подробность строки под городом; стандарт — район города. */
+    var addressDetail: Int
+        get() = prefs.getInt(KEY_ADDRESS_DETAIL, DEFAULT_ADDRESS_DETAIL)
+        set(value) = prefs.edit {
+            putInt(KEY_ADDRESS_DETAIL, value.coerceIn(DETAIL_REGION, DETAIL_NONE))
+        }
 
     /** Проверка тихих часов (переход через полночь поддерживается). */
     fun isQuietHoursNow(hourOfDay: Int): Boolean {
