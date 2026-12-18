@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="address_detail_title">Line under city</string>
-    <string name="detail_region">Region</string>
-    <string name="detail_district">City district</string>
-    <string name="detail_neighbourhood">Neighbourhood</string>
-    <string name="detail_none">Hide</string>
-</resources>
