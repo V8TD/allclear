@@ -25,12 +25,10 @@ import kotlin.coroutines.resume
 /**
  * Геолокация без Google Play Services (системный LocationManager).
  * Обратное геокодирование — Nominatim (OSM), лимит 1 запрос/сек, User-Agent обязателен.
- *
  * Координаты СОХРАНЯЮТСЯ в AppSettings — фоновый воркер их видит.
  * Сначала свежая последняя локация (мгновенно, без включения GPS),
  * только если её нет/старая — одиночный запрос обновления.
  * Координаты округляются до 4 знаков.
- *
  * Лимит Nominatim соблюдается через Mutex + delay: поток пула IO не блокируется.
  */
 class LocationHelper(private val context: Context) {
@@ -99,7 +97,7 @@ class LocationHelper(private val context: Context) {
                     val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
                     val provider = when {
                         lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ->
-                            LocationManager.NETWORK_PROVIDER  // сеть быстрее и дешевле GPS
+                            LocationManager.NETWORK_PROVIDER // сеть быстрее и дешевле GPS
                         lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ->
                             LocationManager.GPS_PROVIDER
                         else -> null
@@ -115,14 +113,11 @@ class LocationHelper(private val context: Context) {
                                 cont.resume(Pair(location.latitude, location.longitude))
                             }
                         }
-
                         override fun onProviderDisabled(provider: String) {
                             lm.removeUpdates(this)
                             if (!cont.isCompleted) cont.resume(null)
                         }
-
                         override fun onProviderEnabled(provider: String) {}
-
                         @Deprecated("Deprecated in Java")
                         override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
                     }
@@ -165,9 +160,12 @@ class LocationHelper(private val context: Context) {
     }
 
     /**
-     * Название города по координатам (Nominatim).
-     * @param showDistrict добавлять район («Город, Район»)
-     * Результат сохраняется в настройки.
+     * Название города по координатам (Nominatim). zoom=14 — чтобы в ответе был район.
+     * Строка под городом: район; если района нет — область/край (state);
+     * если нет ничего или совпадает с названием города — строки нет.
+     * Результат («Город» или «Город, Район/Область») сохраняется в настройки.
+     * @param showDistrict параметр оставлен для совместимости вызовов;
+     * тумблер появится в настройках на этапе 7, сейчас строка показывается всегда.
      */
     suspend fun reverseGeocode(
         lat: Double,
@@ -180,10 +178,9 @@ class LocationHelper(private val context: Context) {
             if (wait > 0) delay(wait)
             lastGeocodeRequestAt = System.currentTimeMillis()
         }
-
         try {
             val url = "$NOMINATIM_URL?format=json&lat=$lat&lon=$lon" +
-                "&zoom=10&accept-language=ru,en"
+                "&zoom=14&accept-language=ru,en"
             val request = Request.Builder()
                 .url(url)
                 .addHeader("User-Agent", USER_AGENT)
@@ -199,13 +196,18 @@ class LocationHelper(private val context: Context) {
                 .firstNotNullOfOrNull { key ->
                     address.optString(key).takeIf { it.isNotEmpty() }
                 } ?: return@withContext null
-            val result = if (showDistrict) {
-                val district = listOf("city_district", "suburb", "neighbourhood", "borough")
-                    .firstNotNullOfOrNull { key ->
-                        address.optString(key).takeIf { it.isNotEmpty() }
-                    }
-                if (district != null && district != city) "$city, $district" else city
-            } else city
+            // Район и область/край берём из того же ответа — лишних запросов нет.
+            val district = listOf("city_district", "suburb", "neighbourhood", "borough")
+                .firstNotNullOfOrNull { key ->
+                    address.optString(key).takeIf { it.isNotEmpty() }
+                }
+            val region = address.optString("state").takeIf { it.isNotEmpty() }
+            val suffix = when {
+                district != null && district != city -> district
+                region != null && region != city -> region
+                else -> null
+            }
+            val result = if (suffix != null) "$city, $suffix" else city
             settings.lastCity = result
             result
         } catch (e: Exception) {
