@@ -38,6 +38,8 @@ import kotlinx.coroutines.launch
  * МЕНЮ ИСТОЧНИКА: подменю «Источник погоды» с галочкой у текущего провайдера;
  * выбор сохраняет providerId и сразу принудительно обновляет текущую страницу.
  * METAR = наблюдение аэропорта (подписан «аэропорт»), прогноз доливается Open-Meteo.
+ * МЕНЮ ПОДРОБНОСТИ: подменю «Строка под городом» (область/район/микрорайон/ничего);
+ * выбор сохраняется и сразу переспрашивает имя авто-города (один запрос Nominatim).
  * ПОСЛЕ РАЗДЕЛЕНИЯ: здесь только каркас — инсеты, меню, старт геолокации,
  * жизненный цикл и фикс масштаба шрифта.
  * Вынесено дословно (поведение не меняется):
@@ -85,10 +87,12 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
         // Сцена под строкой состояния: окно не режет контент, отступы розданы вручную.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         binding.rootLayout.fitsSystemWindows = false
+
         ViewCompat.setOnApplyWindowInsetsListener(binding.topBar) { v, insets ->
             val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             v.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = top }
@@ -99,9 +103,11 @@ class MainActivity : AppCompatActivity() {
                 insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             insets
         }
+
         // Обновление — только потягиванием; меню — одна кнопка «три точки» (WM8).
         binding.btnRefresh.visibility = View.GONE
         binding.btnMenu.setImageResource(R.drawable.ic_menu_dots)
+
         cityStore = CityStore(this)
         repository = WeatherRepository(this)
         locationHelper = LocationHelper(this)
@@ -117,8 +123,10 @@ class MainActivity : AppCompatActivity() {
             loader.loadWeatherForPage(position + 1)
             loader.loadWeatherForPage(position - 1)
         }
+
         binding.pullRefresh.canScrollUp = { adapter.canCurrentPageScrollUp() }
         binding.pullRefresh.onRefresh = { loader.refreshCurrent(force = true) }
+
         binding.btnMenu.setOnClickListener { view ->
             PopupMenu(this, view).apply {
                 menu.add(0, 1, 0, R.string.refresh)
@@ -137,7 +145,22 @@ class MainActivity : AppCompatActivity() {
                     item.isChecked = pair.first == current
                 }
                 sub.setGroupCheckable(1, true, true)
-                menu.add(0, 2, 2, R.string.settings)
+                // Подменю подробности строки под городом: галочка у текущего уровня.
+                val detailOptions = listOf(
+                    AppSettings.DETAIL_REGION to R.string.detail_region,
+                    AppSettings.DETAIL_DISTRICT to R.string.detail_district,
+                    AppSettings.DETAIL_NEIGHBOURHOOD to R.string.detail_neighbourhood,
+                    AppSettings.DETAIL_NONE to R.string.detail_none
+                )
+                val currentDetail = settings.addressDetail
+                val detailSub = menu.addSubMenu(0, 4, 2, R.string.address_detail_title)
+                for ((n, pair) in detailOptions.withIndex()) {
+                    val item = detailSub.add(2, 200 + n, n, pair.second)
+                    item.isCheckable = true
+                    item.isChecked = pair.first == currentDetail
+                }
+                detailSub.setGroupCheckable(2, true, true)
+                menu.add(0, 2, 3, R.string.settings)
                 setOnMenuItemClickListener { item ->
                     when {
                         item.itemId == 1 -> {
@@ -145,6 +168,14 @@ class MainActivity : AppCompatActivity() {
                         }
                         item.itemId == 2 -> {
                             Toast.makeText(this@MainActivity, R.string.settings, Toast.LENGTH_SHORT).show()
+                            true
+                        }
+                        item.itemId >= 200 -> {
+                            val chosen = detailOptions[item.itemId - 200].first
+                            if (chosen != settings.addressDetail) {
+                                settings.addressDetail = chosen
+                                applyAddressDetail(chosen)
+                            }
                             true
                         }
                         item.itemId >= 100 -> {
@@ -161,7 +192,9 @@ class MainActivity : AppCompatActivity() {
                 show()
             }
         }
+
         WorkScheduler.schedule(this)
+
         lifecycleScope.launch {
             val cities = cityStore.load()
             if (cities.isNotEmpty()) {
@@ -200,6 +233,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Смена подробности строки под городом: один повторный запрос Nominatim
+     * по сохранённым координатам авто-города; имя обновляется сразу, без переустановки.
+     * Если авто-города нет или сеть не ответила — настройка сохранена,
+     * применится при следующем определении.
+     */
+    private fun applyAddressDetail(detail: Int) {
+        lifecycleScope.launch {
+            val auto = cityStore.getAutoCity() ?: return@launch
+            val name = locationHelper.reverseGeocode(auto.lat, auto.lon, detail = detail)
+            if (name != null) {
+                cityStore.upsertAutoCity(name, null, auto.lat, auto.lon)
+                showCities(cityStore.getAll())
+            }
+        }
+    }
+
     private fun showCities(cities: List<City>) {
         binding.emptyHint.visibility = View.GONE
         adapter.submitCities(cities)
@@ -213,7 +263,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     // --- Жизненный цикл ---
-
     override fun onResume() {
         super.onResume()
         resumed = true
